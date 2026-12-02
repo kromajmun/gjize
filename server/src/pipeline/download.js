@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, stat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import youtubeDlExec from 'youtube-dl-exec';
-import { getCookiesPath, invalidateCookiesCache } from '../db/supabase.js';
+import { getCookiesPath, invalidateCookiesCache, persistRefreshedCookies } from '../db/supabase.js';
 
 const execAsync = promisify(exec);
 
@@ -77,13 +77,15 @@ function buildDownloadError(platform, cookiesPath, errMsg) {
     invalidateCookiesCache(platform);
     if (platform === 'instagram') {
       return new Error(
-        'Cookies Instagram expirés ou invalides. Va dans Supabase Dashboard > Storage > secrets > instagram_cookies.txt et remplace le fichier (export Netscape depuis Chrome avec ton compte dédié).',
+        'Cookies Instagram expirés ou invalides. Va dans Supabase Dashboard > Storage > secrets > instagram_cookies.txt et remplace le fichier (export Netscape depuis une fenêtre de navigation privée connectée au compte dédié, puis ferme-la sans te déconnecter).',
       );
     }
     if (platform === 'youtube') {
+      const how =
+        'export Netscape depuis une fenêtre de navigation privée connectée au compte dédié, puis ferme-la aussitôt';
       const action = cookiesPath
-        ? 'remplace le fichier (export Netscape depuis Chrome avec un compte YouTube — idéalement dédié)'
-        : 'upload un fichier youtube_cookies.txt (format Netscape, export depuis Chrome avec un compte YouTube — idéalement dédié)';
+        ? `remplace le fichier youtube_cookies.txt (${how})`
+        : `upload un fichier youtube_cookies.txt (${how})`;
       return new Error(
         `YouTube demande une vérification "I'm not a bot" (typique sur IP Railway). Va dans Supabase Dashboard > Storage > secrets et ${action}.`,
       );
@@ -321,6 +323,16 @@ export async function downloadAudio(url) {
     throw buildDownloadError(platform, cookiesPath, errMsg);
   }
 
+  // Appelé uniquement sur les issues réussies : yt-dlp a pu réécrire le fichier
+  // de cookies avec des valeurs renouvelées, on les garde pour les prochains
+  // imports. Non bloquant — l'import ne doit jamais attendre ni échouer pour ça.
+  const keepRefreshedCookies = () => {
+    if (!cookiesPath) return;
+    persistRefreshedCookies(platform).catch((err) =>
+      console.warn(`[cookies:${platform}] renvoi échoué : ${err.message}`),
+    );
+  };
+
   const metadata = {
     title: info.title,
     description: info.description,
@@ -339,6 +351,7 @@ export async function downloadAudio(url) {
         "Ce média n'a pas de piste audio (photo, carrousel ou vidéo muette) et aucune description exploitable : il n'y a rien à importer.",
       );
     }
+    keepRefreshedCookies();
     return { audioFiles: [], noAudio: true, metadata, workDir, cleanup };
   };
 
@@ -373,6 +386,8 @@ export async function downloadAudio(url) {
       `Impossible de récupérer l'audio de cette vidéo (${candidates.length} format(s) essayé(s), ${DOWNLOAD_PASSES} passes). Réessaie dans un instant. Détail : ${errExcerpt(detail)}`,
     );
   }
+
+  keepRefreshedCookies();
 
   const { size } = await stat(audioPath);
   if (size <= WHISPER_MAX_BYTES) {

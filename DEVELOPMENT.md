@@ -82,6 +82,26 @@ Gjize/
 **Cause** : le sélecteur `bestaudio*/best` prenait un format **sans piste audio**. Instagram expose pour un même Reel : une piste DASH audio-only m4a (~200 Ko), 3 mp4 progressifs aux codecs `unknown`, et 8 rendus DASH **video-only** VP9. `bestaudio*` = "meilleur format *contenant* de l'audio", et il classe les mp4 `unknown` (codecs non connus, donc supposés avoir de l'audio) au-dessus de la piste audio réelle. Selon la liste de formats servie par Instagram (qui varie avec l'IP — datacenter Railway ≠ IP résidentielle), yt-dlp retombait sur un rendu video-only, et ffprobe n'y trouvait évidemment aucun codec audio. Erreur reproduite à l'identique en forçant `-f dash-<id>v` (video-only) sur la même URL.
 **Fix** : sélecteur `bestaudio/bestaudio*/best`. `bestaudio` (sans `*`) ne matche QUE les formats audio-only → piste audio garantie ; les deux crans suivants conservent l'ancien comportement en fallback (Shorts sans audio-only pur, puis anti-"Requested format is not available"). Effet de bord bienvenu : 209 Ko téléchargés au lieu de 6,8 Mo sur l'URL testée, import de bout en bout en ~2,4 s.
 **Message d'erreur** : `NO_AUDIO_PATTERN` ajouté dans `pipeline/download.js` — si ffprobe ne trouve pas d'audio malgré tout (post photo, carrousel, vidéo muette), l'utilisateur reçoit un message qui dit ça, au lieu d'être envoyé sur la fausse piste des cookies.
+**Suite** : ce message d'erreur est devenu un fallback — cf. « Import sans audio : repli sur la description » plus bas. Un média muet n'échoue plus, il s'importe depuis sa légende.
+
+---
+
+### 5. Instagram : vidéo sonore importée comme « média muet », étapes déduites
+
+**Symptôme** : import du Reel `/p/DbH-JbTRuEM/` (glace au melon) réussi, mais `fidelity_comment` annonce « les étapes de préparation ont été déduites […] il n'y a pas de transcription audio » — alors que la vidéo a un audio qui détaille les étapes. En base : `raw_transcript = null`, donc Whisper n'a jamais été appelé.
+
+**Cause** : `downloadAudio()` traitait un **échec de téléchargement** comme une **preuve d'absence d'audio**. Trois portes menaient au même `noAudio = true` silencieux : le `catch` de `retryViaFullMedia()` (l'erreur yt-dlp était logguée puis oubliée), `hasAudioStream()` qui renvoyait `false` sur n'importe quelle erreur ffprobe, et `NO_MEDIA_PATTERN` qui court-circuitait le retry. L'import continuait alors sur la description seule, et Claude — à qui on annonçait « aucune piste audio » — déduisait les étapes manquantes.
+
+Preuves rassemblées : la ligne en base a une `thumbnail_url` et une description exploitée → le premier appel yt-dlp (`dumpSingleJson`) avait réussi depuis Railway. Or yt-dlp lève `No video formats found!` même en mode `-J` (`raise_no_formats` est appelé depuis `process_video_result`), donc Instagram avait bien renvoyé des formats : la branche `NO_MEDIA` est exclue, l'échec est venu du téléchargement lui-même. En local avec les mêmes cookies, le Reel expose un DASH m4a de 492 Ko et l'ancien sélecteur le récupérait sans problème — le problème est spécifique à l'environnement Railway (liste de formats réduite sur IP datacenter, ou 403/rate-limit en cours de stream). La cause exacte reste indéterminée faute d'avoir la stderr de prod : elle n'était pas remontée.
+
+**Fix** — l'absence d'audio doit être **prouvée**, jamais déduite d'un échec :
+- Les **métadonnées font foi** : `pickAudioCandidates()` lit `info.formats` et écarte uniquement les formats explicitement `acodec: 'none'`. Zéro candidat (carrousel, tous rendus video-only) = muet prouvé sans rien télécharger.
+- **Un format_id explicite par tentative**, du plus léger au plus lourd, au lieu du sélecteur `bestaudio` → `bestaudio*` → `best` qui s'arrête au premier cran qui matche et n'essaie jamais les suivants. Deux passes sur la liste, backoff 2 s (un 403 Instagram est transitoire, un média muet ne l'est pas).
+- **ffprobe : erreur ≠ absence d'audio.** `hasAudioStream()` throw désormais si ffprobe échoue, au lieu de répondre « pas d'audio ».
+- **`silent` vs `failed`** : `noAudio` n'est posé que si TOUS les candidats ont été téléchargés *et* vérifiés sans piste audio. Si un seul n'a pas pu être vérifié, on remonte une erreur (« Impossible de récupérer l'audio de cette vidéo, réessaie ») et **aucune recette n'est créée** — mieux vaut un import raté qu'une recette aux étapes inventées.
+- **Observabilité** : stderr yt-dlp complète dans les logs à chaque format qui échoue, extrait des 2 dernières lignes dans le message d'erreur renvoyé à l'app. Sans ça, ce diagnostic était impossible à faire depuis la réponse de l'app.
+
+**Au passage** : `NO_MEDIA_PATTERN` cherchait `there'?s no video in this post` alors que yt-dlp écrit « There **is** no video in this post » (`extractor/instagram.py`) — le pattern ne matchait jamais. Corrigé, et déplacé sur l'appel métadonnées (c'est là qu'il se déclenche réellement).
 
 ---
 
@@ -99,6 +119,11 @@ Le prompt système (~1.5k tokens d'instructions) est cacheable via `cache_contro
 
 ### Whisper via `fetch` natif (pas le SDK OpenAI)
 Cf bug #1. L'OpenAI SDK reste utilisé en dépendance pour le helper `toFile`, mais on l'a finalement supprimé du code de transcription au profit d'un appel direct à `https://api.openai.com/v1/audio/transcriptions`.
+
+### Whisper : aucune langue forcée (auto-détection)
+**Problème** : on passait `language: 'fr'` à Whisper. Sur un Reel germanophone (compte balkanique d'Allemagne — la description parlait de `Schichtkäse`), Whisper n'a pas le droit de répondre « ce n'est pas du français » : il doit produire du français, donc il rend une bouillie phonétique (`dankez`, `colde`, `l'hivernier`, `dans l'oven`). Diagnostiqué en lisant le `raw_transcript` stocké en base, pas le commentaire de fidélité.
+**Fix** : ne plus envoyer le paramètre `language` du tout — Whisper détecte la langue parlée. Claude extrait la recette en français quelle que soit la langue du transcript (règle 1 du prompt système), donc rien à changer en aval.
+**Contrepartie** : sur un audio très court ou très bruité, l'auto-détection peut glisser de langue, là où `fr` forcé garantissait du français sur les vidéos françaises. Compromis assumé : une détection qui glisse est rare, une transcription fausse sur toute vidéo non francophone était systématique.
 
 ### Amorce de vocabulaire Whisper (paramètre `prompt`)
 **Problème** : sur un Reel Instagram avec musique de fond, Whisper produit des *artefacts de reconnaissance vocale* — confusions phonétiques sur les noms d'ingrédients ("pâte filo" → "patte de vélo"), boucles de répétition, phrases hallucinées pour combler l'inaudible. Claude s'en rend compte (il l'a signalé dans `fidelity_comment`) et se rabat sur la description écrite, mais la transcription est alors payée pour rien.
@@ -150,19 +175,23 @@ Toutes les recettes ont `user_id = null`. Quand on ajoutera l'auth (Supabase mag
   - YouTube : **optionnel mais utilisés si présents**. Si le bot check apparaît, le serveur invalide le cache et demande à l'utilisateur d'uploader (ou rotater) `youtube_cookies.txt`.
 - **Détection d'expiration** : si yt-dlp échoue avec un pattern d'auth, le serveur invalide le cache de la plateforme concernée et renvoie un message actionnable à l'app ("Cookies Instagram expirés…" / "YouTube demande une vérification 'I'm not a bot'…").
 - **Espérance de vie** : quelques jours à quelques semaines. Refaire la procédure de rotation quand l'erreur apparaît.
-- **Code** : `getCookiesPath(platform)` / `invalidateCookiesCache(platform)` dans `server/src/db/supabase.js`.
+- **Renvoi des cookies renouvelés** : yt-dlp réécrit le fichier local avec les cookies que la plateforme renouvelle au fil des requêtes. Avant, le cache rechargeait la version d'origine depuis Storage toutes les 60 s et ces renouvellements étaient perdus. Désormais, après chaque import **réussi**, `persistRefreshedCookies(platform)` renvoie le fichier local dans Storage (non bloquant). Garde-fous : jamais après un échec, jamais si le cookie de session a disparu (`sessionid` / `SID`…), jamais si Storage a changé depuis la dernière lecture (upload manuel prioritaire). Et `getCookiesPath` ne réécrase plus le fichier local tant que Storage n'a pas bougé.
+- **Code** : `getCookiesPath(platform)` / `invalidateCookiesCache(platform)` / `persistRefreshedCookies(platform)` dans `server/src/db/supabase.js`.
 
 #### Procédure de rotation des cookies (à faire à chaque expiration)
-1. Ouvre Chrome avec le **compte Gjize dédié à la plateforme** (pas le compte principal).
-2. Visite `instagram.com` ou `youtube.com`, vérifie que la session est bien active.
-3. Installe l'extension **"Get cookies.txt LOCALLY"** si pas déjà fait (extension open-source, ne télécharge rien en ligne).
-4. Sur le site concerné, clique sur l'extension > "Export" au format **Netscape** (.txt).
-5. Va dans Supabase Dashboard > **Storage** > bucket **`secrets`**.
-6. Si le fichier (`instagram_cookies.txt` ou `youtube_cookies.txt`) existe déjà : clique dessus > **Replace**. Sinon : drag-and-drop le fichier exporté en le **renommant** au bon nom.
-7. C'est tout — le serveur prendra en compte la nouvelle version au prochain import (max 1 min).
+**Règle d'or** : la session exportée ne doit plus **jamais** être utilisée par un navigateur. YouTube renouvelle les cookies d'une session ouverte dans un onglet, ce qui invalide la copie envoyée au serveur ; se déconnecter tue la session côté plateforme. D'où la fenêtre privée, fermée juste après l'export (méthode recommandée par la doc yt-dlp).
+
+1. Ouvre une **nouvelle fenêtre de navigation privée** dans Chrome (et autorise l'extension "Get cookies.txt LOCALLY" en navigation privée : `chrome://extensions` > Détails > « Autoriser en mode navigation privée »).
+2. Connecte-toi avec le **compte Gjize dédié à la plateforme** (pas le compte principal).
+3. YouTube : va sur `https://www.youtube.com/robots.txt` (un seul onglet ouvert dans la fenêtre privée). Instagram : reste sur `instagram.com`, ferme les éventuels pop-ups.
+4. Clique sur l'extension > "Export" au format **Netscape** (.txt).
+5. **Ferme la fenêtre privée immédiatement**, sans te déconnecter et sans continuer à naviguer.
+6. Va dans Supabase Dashboard > **Storage** > bucket **`secrets`**.
+7. Si le fichier (`instagram_cookies.txt` ou `youtube_cookies.txt`) existe déjà : clique dessus > **Replace**. Sinon : drag-and-drop le fichier exporté en le **renommant** au bon nom.
+8. C'est tout — le serveur prendra en compte la nouvelle version au prochain import (max 1 min).
 
 #### Pour garder les comptes dédiés "actifs"
-- Logge-toi 30 secondes une fois par mois pour scroller le feed (Instagram) / regarder une vidéo (YouTube) depuis Chrome — juste pour que la plateforme ne marque pas le compte comme dormant.
+- Utilise le compte de temps en temps, mais **dans une autre session** que celle exportée (ex. app Instagram / YouTube sur le téléphone). Ne jamais rouvrir la session exportée dans un navigateur, ni s'y déconnecter.
 - Suivre / s'abonner à quelques comptes cuisine populaires augmente la vraisemblance du profil.
 
 ### Catalogue d'ingrédients V1.2 : tables normalisées + recherche
@@ -216,6 +245,17 @@ Toutes les recettes ont `user_id = null`. Quand on ajoutera l'auth (Supabase mag
 - **Pas persisté en DB** : volontairement éphémère. Renvoyé dans `ImportResponse.recipe`, passé via query params à `/recipe/[id]`, affiché en bandeau dismissable en haut de la fiche. Disparaît au prochain refresh ou si on arrive depuis la liste — pas de bruit visuel à long terme.
 - **Garde-fou prompt** : "un commentaire utile vaut mieux qu'un score flatteur, c'est cet avis qui sera affiché à l'utilisateur". Les deux champs sont `required` dans le tool schema pour forcer Claude à les remplir.
 - **UI** : 3 styles (vert = `high`, rouille = `medium`, rouge = `low`), border-left + fond teinté, ✕ pour fermer.
+
+### Import sans audio : repli sur la description
+
+- **Déclencheur** : un Reel Instagram (`/p/Db8uK-spNK9/`) dont l'audio n'apportait rien renvoyait « Aucune piste audio dans le média téléchargé » — import refusé, alors que la légende contenait la recette.
+- **Quoi** : `downloadAudio()` ne throw plus sur l'absence d'audio. Elle renvoie `{ audioFiles: [], noAudio: true, metadata }` ; `routes/import.js` saute Whisper et appelle `extractRecipe(null, metadata, notes)`, qui accepte désormais une source unique (transcription **ou** description ≥ 20 caractères).
+- **On épuise l'audio avant de l'abandonner** : `extractAudioAnyFormat()` essaie les formats candidats un par un (format_id explicite, du plus léger au plus lourd), en deux passes espacées de 2 s. C'est **ffprobe** qui tranche à chaque fois, pas yt-dlp. Cf. bug #5 pour le détail et pour la raison de fond : un téléchargement raté n'est pas une preuve d'absence d'audio.
+- **`silent` vs `failed`** : `noAudio` n'est posé qu'après avoir téléchargé et vérifié TOUS les candidats sans y trouver de piste audio. Un seul candidat non vérifiable → erreur remontée, pas d'import dégradé.
+- **Posts photo / carrousel** : détectés en amont, sur les métadonnées — soit `pickAudioCandidates()` ne trouve aucun format (carrousel d'images : import sur la légende), soit l'appel `dumpSingleJson` lui-même échoue sur « There is no video in this post » (photo seule : rien à importer, message dédié).
+- **Consigne dans le message utilisateur, pas dans le prompt système** : le bloc « Transcription parlée : aucune… » est ajouté côté message pour que le prompt système reste identique d'un import à l'autre (cache hit préservé).
+- **Étapes vides plutôt que déduites** : la consigne interdit d'inventer un ingrédient, une quantité **ou une étape**. Une légende qui ne décrit aucune préparation donne donc légitimement `steps: []`, et Claude le dit dans `fidelity_comment` (affiché en bandeau ; un import description-only sort logiquement en `medium`/`low`). Corollaire côté code : `isRecipe` n'exige des étapes que s'il y a une transcription (`stepsRequired = hasTranscript`) — sinon le 422 ferait perdre la liste d'ingrédients, qui est justement ce qu'on pouvait sauver.
+- **Garde-fou** : si le média n'a ni audio ni description ni titre, on échoue avant l'appel Claude (message dédié). Et si Claude ne trouve pas de recette dans la description, le 422 propose d'utiliser les notes utilisateur.
 
 ### Thème : ivoire chaud + accent rouille
 Couleurs définies dans `app/lib/theme.ts`. Volontairement pas le défaut "cream + serif italics" qui sort de tous les modèles génératifs — palette de cuisine méditerranéenne, sobre et lisible.

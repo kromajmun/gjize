@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
 import crypto from 'node:crypto';
-import { writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../config.js';
@@ -22,12 +22,22 @@ const EXTENSION_BY_MIME = {
   'image/gif': 'gif',
 };
 
+// Cookie de session sans lequel le fichier ne vaut rien : sert de garde-fou
+// avant de renvoyer dans Storage un fichier réécrit par yt-dlp.
+const SESSION_COOKIES_BY_PLATFORM = {
+  instagram: ['sessionid'],
+  youtube: ['SID', '__Secure-1PSID', '__Secure-3PSID'],
+};
+
 // Cache par plateforme : on retient le dernier chemin local + un timestamp.
 // `localPath: null` mis en cache aussi → évite de re-tenter Storage en boucle si
 // le fichier n'existe pas (cas YouTube quand l'utilisateur n'a pas de cookies).
+// `baseText` = contenu Storage dont dérive le fichier local. yt-dlp réécrit le
+// fichier local avec les cookies renouvelés par la plateforme : tant que Storage
+// n'a pas bougé, le fichier local est donc plus frais que Storage.
 const cookiesCache = {
-  instagram: { fetchedAt: 0, localPath: null },
-  youtube: { fetchedAt: 0, localPath: null },
+  instagram: { fetchedAt: 0, localPath: null, baseText: null },
+  youtube: { fetchedAt: 0, localPath: null, baseText: null },
 };
 
 let client = null;
@@ -256,25 +266,97 @@ export async function getCookiesPath(platform) {
   if (error) {
     // 404 attendu si le fichier n'a jamais été uploadé.
     console.warn(`[cookies:${platform}] indisponibles dans Storage : ${error.message}`);
-    cookiesCache[platform] = { fetchedAt: now, localPath: null };
+    cookiesCache[platform] = { fetchedAt: now, localPath: null, baseText: null };
     return null;
   }
 
   const text = await data.text();
+
+  // Storage n'a pas bougé depuis notre dernière lecture : le fichier local
+  // (éventuellement rafraîchi par yt-dlp) est au moins aussi frais → on le garde.
+  if (cache.localPath && text === cache.baseText) {
+    cookiesCache[platform] = { ...cache, fetchedAt: now };
+    return cache.localPath;
+  }
+
   const dir = path.join(tmpdir(), 'gjize-secrets');
   await mkdir(dir, { recursive: true });
   const localPath = path.join(dir, objectName);
   await writeFile(localPath, text, 'utf8');
 
-  cookiesCache[platform] = { fetchedAt: now, localPath };
+  cookiesCache[platform] = { fetchedAt: now, localPath, baseText: text };
   return localPath;
 }
 
 /** Force le prochain getCookiesPath(platform) à retélécharger depuis Storage. */
 export function invalidateCookiesCache(platform) {
   if (cookiesCache[platform]) {
-    cookiesCache[platform] = { fetchedAt: 0, localPath: null };
+    cookiesCache[platform] = { fetchedAt: 0, localPath: null, baseText: null };
   }
+}
+
+/** Le fichier ressemble-t-il à un jar Netscape contenant une session ? */
+function looksLikeValidCookieJar(platform, text) {
+  if (!/^# (Netscape )?HTTP Cookie File/m.test(text)) return false;
+  const names = new Set(
+    text
+      .split('\n')
+      .filter((line) => line && (!line.startsWith('#') || line.startsWith('#HttpOnly_')))
+      .map((line) => line.split('\t')[5])
+      .filter(Boolean),
+  );
+  const required = SESSION_COOKIES_BY_PLATFORM[platform] ?? [];
+  return required.length === 0 || required.some((name) => names.has(name));
+}
+
+/**
+ * Renvoie dans Storage les cookies que yt-dlp a réécrits localement.
+ *
+ * Pourquoi : YouTube et Instagram renouvellent certains cookies de session au
+ * fil des requêtes. yt-dlp enregistre ces nouvelles valeurs dans le fichier
+ * local, mais sans ce renvoi elles étaient perdues à la rotation du cache —
+ * et la session finissait par être invalidée côté plateforme.
+ *
+ * À n'appeler qu'après un import RÉUSSI : un fichier réécrit après un échec
+ * d'auth peut contenir une session morte qu'on ne veut pas propager.
+ *
+ * Ne remplace jamais un fichier que l'utilisateur vient d'uploader à la main :
+ * si Storage a changé depuis notre lecture, on s'abstient.
+ */
+export async function persistRefreshedCookies(platform) {
+  const objectName = COOKIES_OBJECT_BY_PLATFORM[platform];
+  const cache = cookiesCache[platform];
+  const supabase = getSupabase();
+  if (!objectName || !cache?.localPath || cache.baseText == null || !supabase) return;
+
+  const localText = await readFile(cache.localPath, 'utf8');
+  if (localText === cache.baseText) return; // rien de renouvelé
+
+  if (!looksLikeValidCookieJar(platform, localText)) {
+    console.warn(`[cookies:${platform}] fichier réécrit par yt-dlp suspect (session absente) — non renvoyé`);
+    return;
+  }
+
+  const { data, error: readError } = await supabase.storage.from(SECRETS_BUCKET).download(objectName);
+  if (readError) {
+    console.warn(`[cookies:${platform}] relecture Storage impossible, renvoi annulé : ${readError.message}`);
+    return;
+  }
+  if ((await data.text()) !== cache.baseText) {
+    console.log(`[cookies:${platform}] Storage modifié entre-temps (upload manuel ?) — renvoi annulé`);
+    return;
+  }
+
+  const { error } = await supabase.storage
+    .from(SECRETS_BUCKET)
+    .upload(objectName, localText, { upsert: true, contentType: 'text/plain' });
+  if (error) {
+    console.warn(`[cookies:${platform}] renvoi dans Storage échoué : ${error.message}`);
+    return;
+  }
+
+  cookiesCache[platform] = { ...cookiesCache[platform], baseText: localText };
+  console.log(`[cookies:${platform}] cookies renouvelés renvoyés dans Storage`);
 }
 
 /**
