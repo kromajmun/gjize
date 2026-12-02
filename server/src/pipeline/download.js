@@ -22,13 +22,13 @@ const AUTH_ERROR_PATTERNS = {
     /confirm you'?re not a bot/i,
     /this video is unavailable/i, // souvent corrélé au bot check côté Railway
     /use --cookies/i, // yt-dlp suggère lui-même de fournir des cookies
-    // "Requested format is not available" sur IP datacenter sans cookies frais :
-    // YouTube ne renvoie aucun format exploitable (SABR + PO Token forcés).
-    // Traité comme un signal cookies dans la même logique d'invalidation /
-    // message actionnable, même si techniquement c'est une étape d'après.
-    /requested format is not available/i,
   ],
 };
+
+// YouTube a répondu mais sans aucun format lisible (SABR-only, PO Token
+// manquant, page à recharger). Ce n'est PAS un bot check : avant, ce cas
+// renvoyait "remplace tes cookies" alors que les cookies en étaient la cause.
+const YT_NO_FORMATS_PATTERN = /requested format is not available|page needs to be reloaded/i;
 
 // Le post ne contient aucune vidéo (photo seule) : l'extracteur s'arrête avant
 // de renvoyer quoi que ce soit, on n'a donc même pas de description à exploiter.
@@ -73,6 +73,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * l'expiration, pour que le prochain essai les retélécharge depuis Storage.
  */
 function buildDownloadError(platform, cookiesPath, errMsg) {
+  if (platform === 'youtube' && YT_NO_FORMATS_PATTERN.test(errMsg)) {
+    return new Error(
+      `YouTube n'a renvoyé aucun format lisible au serveur (blocage côté IP Railway). Réessaie plus tard ; si ça persiste, il faudra un proxy résidentiel. Détail : ${errExcerpt(errMsg)}`,
+    );
+  }
   if (isAuthError(platform, errMsg)) {
     invalidateCookiesCache(platform);
     if (platform === 'instagram') {
@@ -97,6 +102,23 @@ function buildDownloadError(platform, cookiesPath, errMsg) {
     );
   }
   return new Error(`Échec du téléchargement (${platform}) : ${errMsg}`);
+}
+
+/**
+ * YouTube a échoué avec ET sans cookies : on dit à l'utilisateur ce que chaque
+ * essai a donné, pour qu'il sache si re-exporter les cookies a un sens.
+ */
+function buildYoutubeDoubleFailureError(withCookiesMsg, withoutCookiesMsg) {
+  const describe = (msg) => {
+    if (YT_NO_FORMATS_PATTERN.test(msg)) return 'aucun format lisible';
+    if (isAuthError('youtube', msg)) return 'vérification anti-bot';
+    return errExcerpt(msg, 120);
+  };
+  if (isAuthError('youtube', withCookiesMsg)) invalidateCookiesCache('youtube');
+  return new Error(
+    `YouTube bloque le serveur. Avec cookies : ${describe(withCookiesMsg)}. Sans cookies : ${describe(withoutCookiesMsg)}. ` +
+      "Re-exporter les cookies (fenêtre privée, compte dédié) peut aider ; si ça persiste, il faudra un proxy résidentiel.",
+  );
 }
 
 /**
@@ -273,7 +295,8 @@ export async function downloadAudio(url) {
   // - Instagram : obligatoires (yt-dlp échoue d'office sans).
   // - YouTube : optionnels mais utilisés si présents — depuis Railway, YouTube
   //   bloque souvent avec "Sign in to confirm you're not a bot" sur IP datacenter.
-  //   Si l'utilisateur a uploadé youtube_cookies.txt, on l'injecte d'emblée.
+  //   Si l'utilisateur a uploadé youtube_cookies.txt, on l'injecte d'emblée,
+  //   avec repli automatique sans cookies si l'appel métadonnées échoue.
   let cookiesPath = await getCookiesPath(platform);
   if (platform === 'instagram' && !cookiesPath) {
     await cleanup();
@@ -282,10 +305,13 @@ export async function downloadAudio(url) {
     );
   }
 
-  const baseOpts = {
-    noWarnings: true,
+  const buildBaseOpts = (cookies) => ({
+    // YouTube : on GARDE les avertissements. C'est là que yt-dlp explique
+    // pourquoi des formats manquent (PO Token, SABR, n-challenge…) — sans eux,
+    // un "Requested format is not available" est indiagnosticable en prod.
+    ...(platform === 'youtube' ? {} : { noWarnings: true }),
     noCheckCertificates: true,
-    ...(cookiesPath ? { cookies: cookiesPath } : {}),
+    ...(cookies ? { cookies } : {}),
     // YouTube renvoie des listes de formats différentes selon le client
     // simulé. La majorité des imports étant des Shorts, on commence par
     // `mweb` (mobile web) qui expose l'audio des Shorts de façon fiable —
@@ -304,7 +330,9 @@ export async function downloadAudio(url) {
           remoteComponents: 'ejs:github',
         }
       : {}),
-  };
+  });
+
+  let baseOpts = buildBaseOpts(cookiesPath);
 
   // 1. Métadonnées + liste des formats. C'est cette réponse qui fait foi sur la
   //    présence d'audio, jamais l'échec d'un téléchargement.
@@ -313,14 +341,38 @@ export async function downloadAudio(url) {
     info = await youtubeDlExec(url, { ...baseOpts, dumpSingleJson: true });
   } catch (err) {
     const errMsg = errText(err);
-    console.warn(`[download] métadonnées KO :\n${errMsg}`);
-    await cleanup();
+    console.warn(`[download] métadonnées KO${cookiesPath ? ' (avec cookies)' : ''} :\n${errMsg}`);
+
     if (NO_MEDIA_PATTERN.test(errMsg)) {
+      await cleanup();
       throw new Error(
         "Ce post ne contient aucune vidéo (photo seule) : ni audio ni description récupérables. Copie la recette dans les notes pour l'importer quand même.",
       );
     }
-    throw buildDownloadError(platform, cookiesPath, errMsg);
+
+    // YouTube : une session connectée peut AGGRAVER les choses. Avec cookies,
+    // yt-dlp écarte les clients qui ne supportent pas l'auth (ceux qui marchent
+    // sans PO Token), et YouTube peut basculer le compte en streaming SABR-only
+    // → "Requested format is not available". Constaté le 2026-12-02 : le même
+    // Short passe sans cookies et échoue avec. On retente donc sans cookies.
+    if (platform !== 'youtube' || !cookiesPath) {
+      await cleanup();
+      throw buildDownloadError(platform, cookiesPath, errMsg);
+    }
+
+    console.warn('[download] YouTube : nouvel essai SANS cookies…');
+    const noCookieOpts = buildBaseOpts(null);
+    try {
+      info = await youtubeDlExec(url, { ...noCookieOpts, dumpSingleJson: true });
+      console.log('[download] YouTube : métadonnées OK sans cookies — la suite se fait sans cookies');
+      baseOpts = noCookieOpts;
+      cookiesPath = null; // plus de cookies en jeu : ni renvoi dans Storage, ni message "remplace tes cookies"
+    } catch (retryErr) {
+      const retryMsg = errText(retryErr);
+      console.warn(`[download] métadonnées KO (sans cookies) :\n${retryMsg}`);
+      await cleanup();
+      throw buildYoutubeDoubleFailureError(errMsg, retryMsg);
+    }
   }
 
   // Appelé uniquement sur les issues réussies : yt-dlp a pu réécrire le fichier

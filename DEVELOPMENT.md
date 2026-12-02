@@ -76,6 +76,7 @@ Gjize/
 **Cause** : yt-dlp n'avait pas de runtime JavaScript déclaré (debug : `JS runtimes: none`), donc il ne pouvait pas résoudre le "n-sig challenge" de YouTube. Sans ça, les URLs des formats audio-only sont vides (skipped : "missing a URL. YouTube is forcing SABR streaming") et seul le format 18 (mp4 muxed ~10 Mo) reste accessible — qui lui-même n'est pas toujours dispo selon la vidéo / IP.
 **Fix** : passer `jsRuntimes: 'node'` à yt-dlp via youtube-dl-exec, plus `remoteComponents: 'ejs:github'` en safety net. Le binaire `node` est déjà dans nixpacks (`nodejs_20`), donc dispo en prod sans changement infra. Résultat : format 251 (opus audio-only ~500 Ko) maintenant accessible → import plus rapide ET plus fiable qu'avec le mp4 muxed.
 **Pattern de détection** : `requested format is not available` ajouté à `AUTH_ERROR_PATTERNS.youtube` pour que si le cas revient (par ex. après expiration cookies), l'utilisateur reçoive un message actionnable au lieu d'un générique "Échec".
+**Révisé le 2026-12-02** : ce pattern faisait afficher « I'm not a bot, remplace tes cookies » alors que les cookies étaient en cause. Il est sorti des patterns d'auth et devient `YT_NO_FORMATS_PATTERN` (+ `page needs to be reloaded`) avec son propre message. Cf. bug #6.
 
 ### 4. Instagram : `Postprocessing: WARNING: unable to obtain file audio codec with ffprobe`
 **Symptôme** : l'import Instagram échoue avec le message générique "Cette URL est peut-être privée ou inaccessible", alors que les cookies sont valides (l'étape `dumpSingleJson` passe, les métadonnées sont bien récupérées).
@@ -102,6 +103,17 @@ Preuves rassemblées : la ligne en base a une `thumbnail_url` et une description
 - **Observabilité** : stderr yt-dlp complète dans les logs à chaque format qui échoue, extrait des 2 dernières lignes dans le message d'erreur renvoyé à l'app. Sans ça, ce diagnostic était impossible à faire depuis la réponse de l'app.
 
 **Au passage** : `NO_MEDIA_PATTERN` cherchait `there'?s no video in this post` alors que yt-dlp écrit « There **is** no video in this post » (`extractor/instagram.py`) — le pattern ne matchait jamais. Corrigé, et déplacé sur l'appel métadonnées (c'est là qu'il se déclenche réellement).
+
+---
+
+### 6. YouTube : les cookies provoquent « Requested format is not available »
+**Symptôme** : Short `CPnJcVENvLs` en échec sur Railway dès l'appel métadonnées (`-J`), message affiché « I'm not a bot ».
+**Diagnostic** : en local (IP résidentielle), le même Short passe **sans** cookies (31 formats, audio-only 139/140/249/251) et échoue **avec** les cookies du compte dédié : « Some mweb client https formats have been skipped… SABR-only streaming experiment for your account », puis « The page needs to be reloaded ». Hypothèse forte : avec une session connectée, yt-dlp écarte les clients qui ne supportent pas l'auth (ceux qui marchent sans PO Token), et YouTube bascule le compte en SABR-only. (Le yt-dlp local était vieux de 8 mois, ce qui a aussi fait échouer le n-challenge ; Railway installe la dernière release à chaque build.)
+**Fix** :
+- **Repli sans cookies** : si l'appel métadonnées YouTube échoue avec cookies, on retente sans. S'il passe, toute la suite de l'import se fait sans cookies (et rien n'est renvoyé dans Storage).
+- **Avertissements yt-dlp conservés pour YouTube** (`noWarnings` retiré) : c'est là que yt-dlp explique pourquoi des formats manquent.
+- **Messages distincts** : « aucun format lisible » ≠ « vérification anti-bot ». En cas de double échec, le message dit ce que chaque essai a donné.
+**Si ça persiste** : la combinaison qui marche est « IP résidentielle + sans cookies » → proxy résidentiel.
 
 ---
 
@@ -172,7 +184,7 @@ Toutes les recettes ont `user_id = null`. Quand on ajoutera l'auth (Supabase mag
 - **Cache TTL 1 min par plateforme** : le serveur retélécharge le fichier au plus toutes les 60s. Une nouvelle version est donc prise en compte rapidement après l'upload. L'absence du fichier est aussi cachée pour ne pas re-tenter Storage à chaque import.
 - **Obligatoire vs optionnel** :
   - Instagram : **obligatoire**. Sans cookies, le pipeline coupe court avec un message d'upload.
-  - YouTube : **optionnel mais utilisés si présents**. Si le bot check apparaît, le serveur invalide le cache et demande à l'utilisateur d'uploader (ou rotater) `youtube_cookies.txt`.
+  - YouTube : **optionnel mais utilisés si présents**. Si l'appel métadonnées échoue avec cookies, repli automatique sans cookies (cf. bug #6). Si le bot check apparaît, le serveur invalide le cache et demande à l'utilisateur d'uploader (ou rotater) `youtube_cookies.txt`.
 - **Détection d'expiration** : si yt-dlp échoue avec un pattern d'auth, le serveur invalide le cache de la plateforme concernée et renvoie un message actionnable à l'app ("Cookies Instagram expirés…" / "YouTube demande une vérification 'I'm not a bot'…").
 - **Espérance de vie** : quelques jours à quelques semaines. Refaire la procédure de rotation quand l'erreur apparaît.
 - **Renvoi des cookies renouvelés** : yt-dlp réécrit le fichier local avec les cookies que la plateforme renouvelle au fil des requêtes. Avant, le cache rechargeait la version d'origine depuis Storage toutes les 60 s et ces renouvellements étaient perdus. Désormais, après chaque import **réussi**, `persistRefreshedCookies(platform)` renvoie le fichier local dans Storage (non bloquant). Garde-fous : jamais après un échec, jamais si le cookie de session a disparu (`sessionid` / `SID`…), jamais si Storage a changé depuis la dernière lecture (upload manuel prioritaire). Et `getCookiesPath` ne réécrase plus le fichier local tant que Storage n'a pas bougé.
