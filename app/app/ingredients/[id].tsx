@@ -10,8 +10,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api, MealType, RecipeSummary } from '../../lib/api';
-import { colors, radii, spacing } from '../../lib/theme';
+import { api, MealType, RecipeSummary, statusMeta } from '../../lib/api';
+import { PotIcon } from '../../components/Icons';
+import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 
 const MEAL_TYPE_LABEL: Record<MealType, string> = {
   plat: 'Plat',
@@ -47,11 +48,14 @@ export default function IngredientDetailScreen() {
           keyExtractor={(r) => r.id}
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
-            <Text style={styles.subtitle}>
+            <View style={styles.pageHeader}>
+              <Text style={styles.pageTitle}>{data?.ingredient.display_name}</Text>
+              <Text style={styles.subtitle}>
               {(data?.recipes.length ?? 0) > 1
                 ? `${data?.recipes.length} recettes utilisent ${data?.ingredient.display_name.toLowerCase()}`
                 : `1 recette utilise ${data?.ingredient.display_name.toLowerCase()}`}
-            </Text>
+              </Text>
+            </View>
           }
           ListEmptyComponent={
             <View style={styles.center}>
@@ -81,12 +85,26 @@ function RecipeCard({ recipe, onPress }: { recipe: RecipeSummary; onPress: () =>
           <Image source={{ uri: recipe.thumbnail_url }} style={styles.cardImage} />
         ) : (
           <View style={[styles.cardImage, styles.cardImagePlaceholder]}>
-            <Text style={styles.cardImagePlaceholderText}>🍳</Text>
+            <PotIcon color={colors.accent} size={36} strokeWidth={1.6} />
           </View>
         )}
-        {recipe.status === 'to_test' && (
-          <View style={styles.cardStatusBadge}>
-            <Text style={styles.cardStatusBadgeText}>À tester</Text>
+        {recipe.status !== 'validated' && (
+          <View
+            style={[
+              styles.cardStatusBadge,
+              recipe.status === 'to_test'
+                ? styles.cardStatusBadgeToTest
+                : { backgroundColor: statusMeta(recipe.status).color },
+            ]}
+          >
+            <Text
+              style={[
+                styles.cardStatusBadgeText,
+                recipe.status === 'to_test' && { color: colors.text },
+              ]}
+            >
+              {statusMeta(recipe.status).label.toUpperCase()}
+            </Text>
           </View>
         )}
       </View>
@@ -126,8 +144,8 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.sm,
   },
-  emptyTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
-  emptyText: { fontSize: 14, color: colors.textMuted, textAlign: 'center' },
+  emptyTitle: { fontSize: 18, fontFamily: fonts.semibold, color: colors.text },
+  emptyText: { fontFamily: fonts.regular, fontSize: 14, color: colors.textMuted, textAlign: 'center' },
   listContent: {
     padding: spacing.lg,
     gap: spacing.md,
@@ -135,7 +153,15 @@ const styles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: 'center',
   },
+  pageHeader: { gap: spacing.xs, marginBottom: spacing.xs },
+  pageTitle: {
+    fontFamily: fonts.display,
+    fontSize: 30,
+    letterSpacing: -0.5,
+    color: colors.accent,
+  },
   subtitle: {
+    fontFamily: fonts.regular,
     fontSize: 13,
     color: colors.textMuted,
     marginBottom: spacing.xs,
@@ -144,39 +170,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
+    padding: spacing.sm,
+    ...shadows.soft,
   },
   cardPressed: { opacity: 0.7 },
   cardImage: {
-    width: 100,
-    height: 100,
+    width: 96,
+    height: 96,
+    borderRadius: radii.md,
     backgroundColor: colors.accentMuted,
   },
   cardImagePlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardImagePlaceholderText: { fontSize: 32 },
+  cardImagePlaceholderText: { fontFamily: fonts.regular, fontSize: 32 },
   cardStatusBadge: {
     position: 'absolute',
     top: spacing.xs,
     left: spacing.xs,
     backgroundColor: colors.accent,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.sm,
+    paddingVertical: 3,
+    borderRadius: 7,
+    transform: [{ rotate: '-4deg' }],
   },
+  cardStatusBadgeToTest: { backgroundColor: colors.pop },
   cardStatusBadgeText: {
-    color: '#FFF',
+    color: colors.onAccent,
     fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    fontFamily: fonts.bold,
+    letterSpacing: 0.4,
   },
   cardBody: {
     flex: 1,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     justifyContent: 'space-between',
   },
   cardTopRow: {
@@ -185,19 +214,20 @@ const styles = StyleSheet.create({
   },
   cardMealType: {
     fontSize: 11,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
     color: colors.accent,
     backgroundColor: colors.accentMuted,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.sm,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
     overflow: 'hidden',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 17,
+    lineHeight: 20,
+    fontFamily: fonts.display,
     color: colors.text,
   },
   cardMeta: {
@@ -207,10 +237,12 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   cardMetaText: {
+    fontFamily: fonts.regular,
     fontSize: 12,
     color: colors.textMuted,
   },
   cardMetaSep: {
+    fontFamily: fonts.regular,
     fontSize: 12,
     color: colors.textMuted,
   },

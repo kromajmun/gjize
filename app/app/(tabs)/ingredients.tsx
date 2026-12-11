@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   ActivityIndicator,
@@ -13,34 +13,78 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, IngredientSummary } from '../../lib/api';
-import { colors, radii, spacing } from '../../lib/theme';
+import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
+import { getSeasons, Season, SEASON_LABELS } from '../../lib/seasons';
+
+const SEASON_FILTERS: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
 
 export default function IngredientsScreen() {
   const router = useRouter();
   const [query, setQuery] = useState('');
+  const [season, setSeason] = useState<Season | null>(null);
+
+  // Lien depuis la bannière de saison de l'accueil : /ingredients?saison=hiver.
+  const { saison } = useLocalSearchParams<{ saison?: string }>();
+  useEffect(() => {
+    if (saison && (SEASON_FILTERS as string[]).includes(saison)) {
+      setSeason(saison as Season);
+      setQuery('');
+      router.setParams({ saison: undefined });
+    }
+  }, [saison]);
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ['ingredients', query],
     queryFn: () => api.listIngredients(query),
   });
 
+  const ingredients = useMemo(
+    () =>
+      season
+        ? (data ?? []).filter((i) =>
+            getSeasons(i.canonical_name || i.display_name).includes(season),
+          )
+        : (data ?? []),
+    [data, season],
+  );
+
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <View style={styles.header}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Rechercher un ingrédient…"
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={styles.search}
-        />
-      </View>
+    <SafeAreaView style={styles.container} edges={[]}>
       <FlatList
-        data={data ?? []}
+        data={ingredients}
         keyExtractor={(i) => i.id}
-        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Ingrédients</Text>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Rechercher un ingrédient…"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.search}
+            />
+            <View style={styles.filters}>
+              <FilterChip label="Toutes" active={season === null} onPress={() => setSeason(null)} />
+              {SEASON_FILTERS.map((s) => {
+                const meta = SEASON_LABELS[s];
+                return (
+                  <FilterChip
+                    key={s}
+                    label={`${meta.emoji} ${meta.label}`}
+                    active={season === s}
+                    activeColor={meta.color}
+                    activeBg={meta.bg}
+                    onPress={() => setSeason(season === s ? null : s)}
+                  />
+                );
+              })}
+            </View>
+          </View>
+        }
+        contentContainerStyle={[styles.listContent, { paddingBottom: spacing.xl }]}
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.accent} />
         }
@@ -53,6 +97,13 @@ export default function IngredientsScreen() {
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>Impossible de charger</Text>
               <Text style={styles.emptyText}>{(error as Error).message}</Text>
+            </View>
+          ) : season && (data?.length ?? 0) > 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>
+                Aucun ingrédient de saison « {SEASON_LABELS[season].label} »
+                {query ? ` pour « ${query} »` : ''}
+              </Text>
             </View>
           ) : query ? (
             <View style={styles.empty}>
@@ -75,6 +126,35 @@ export default function IngredientsScreen() {
   );
 }
 
+function FilterChip({
+  label,
+  active,
+  activeColor = colors.onAccent,
+  activeBg = colors.accent,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  activeColor?: string;
+  activeBg?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => [
+        styles.chip,
+        active && { backgroundColor: activeBg, borderColor: activeColor },
+        pressed && styles.rowPressed,
+      ]}
+    >
+      <Text style={[styles.chipText, active && { color: activeColor }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function IngredientRow({
   ingredient,
   onPress,
@@ -87,7 +167,20 @@ function IngredientRow({
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      <Text style={styles.rowName}>{ingredient.display_name}</Text>
+      <View style={styles.rowMain}>
+        <Text style={styles.rowName}>{ingredient.display_name}</Text>
+        {getSeasons(ingredient.canonical_name || ingredient.display_name).map((s) => {
+          const season = SEASON_LABELS[s];
+          return (
+            <Text
+              key={s}
+              style={[styles.seasonTag, { color: season.color, backgroundColor: season.bg }]}
+            >
+              {season.emoji} {season.label}
+            </Text>
+          );
+        })}
+      </View>
       <Text style={styles.rowCount}>
         {ingredient.recipe_count} {ingredient.recipe_count > 1 ? 'recettes' : 'recette'}
       </Text>
@@ -98,27 +191,48 @@ function IngredientRow({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.sm,
-    width: '100%',
-    maxWidth: 720,
-    alignSelf: 'center',
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xs,
+    gap: spacing.md,
+  },
+  headerTitle: {
+    fontFamily: fonts.display,
+    fontSize: 34,
+    letterSpacing: -0.6,
+    color: colors.accent,
   },
   search: {
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    ...shadows.soft,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
+    fontFamily: fonts.regular,
     fontSize: 16,
     color: colors.text,
+  },
+  filters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  chip: {
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+  },
+  chipText: {
+    fontSize: 13,
+    fontFamily: fonts.semibold,
+    color: colors.textMuted,
   },
   listContent: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
-    gap: spacing.xs,
+    gap: spacing.sm,
     flexGrow: 1,
     width: '100%',
     maxWidth: 720,
@@ -134,11 +248,12 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
     color: colors.text,
     textAlign: 'center',
   },
   emptyText: {
+    fontFamily: fonts.regular,
     fontSize: 14,
     color: colors.textMuted,
     textAlign: 'center',
@@ -149,22 +264,41 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
   },
   rowPressed: { opacity: 0.7 },
+  rowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    marginRight: spacing.sm,
+  },
   rowName: {
     fontSize: 15,
-    fontWeight: '500',
+    fontFamily: fonts.medium,
     color: colors.text,
-    flex: 1,
+    marginRight: spacing.xs,
+  },
+  seasonTag: {
+    fontSize: 11,
+    fontFamily: fonts.semibold,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
   },
   rowCount: {
     fontSize: 12,
-    color: colors.textMuted,
-    fontWeight: '500',
+    color: colors.accent,
+    backgroundColor: colors.accentMuted,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    fontFamily: fonts.bold,
   },
 });

@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../config.js';
+import { TAGS_PROMPT, TAGS_SCHEMA_PROPERTIES } from './tags.js';
 
 const client = new Anthropic({ apiKey: config.anthropicApiKey });
 
@@ -53,6 +54,8 @@ Règles strictes :
    - "fidelity_comment" = 1-2 phrases honnêtes qui décrivent ce que tu as inféré ("la vidéo ne donnait pas la quantité de sucre, je l'ai laissée vide", "j'ai déduit le meal_type du contexte"). Si tout vient de la source, écris-le franchement ("Tout extrait directement de la transcription, sans inférence.").
    Un commentaire utile vaut mieux qu'un score flatteur — sois lucide, c'est cet avis qui sera affiché à l'utilisateur.
 
+10. ${TAGS_PROMPT}
+
 Appelle TOUJOURS le tool "save_recipe" avec ta réponse — ne réponds jamais en texte libre.`;
 
 const SAVE_RECIPE_TOOL = {
@@ -101,8 +104,9 @@ const SAVE_RECIPE_TOOL = {
         description:
           "1 à 2 phrases en français qui listent honnêtement ce qui a été inféré, complété ou reformulé (quantités manquantes, étapes déduites, meal_type devine, etc.). Si tout vient de la source, dis-le clairement.",
       },
+      ...TAGS_SCHEMA_PROPERTIES,
     },
-    required: ['title', 'meal_type', 'ingredients', 'steps', 'fidelity', 'fidelity_comment'],
+    required: ['title', 'meal_type', 'ingredients', 'steps', 'fidelity', 'fidelity_comment', 'seasons', 'diets_check', 'diets', 'nutrition'],
   },
 };
 
@@ -221,6 +225,8 @@ Règles strictes :
    - "fidelity" = "high" si tu as recopié le JSON-LD sans inférence ; "medium" si tu as normalisé/reformulé quelques détails (canonical_name, sections filtrées) ; "low" si le JSON-LD était lacunaire et tu as dû compléter beaucoup.
    - "fidelity_comment" = 1-2 phrases honnêtes qui listent ce que tu as inféré ("j'ai filtré 2 lignes de titre de section", "j'ai déduit meal_type=dessert"). Si tout vient du JSON-LD, écris-le franchement.
    Un commentaire utile vaut mieux qu'un score flatteur — c'est cet avis qui sera affiché à l'utilisateur.
+
+8. ${TAGS_PROMPT}
 
 Appelle TOUJOURS le tool "save_recipe".`;
 

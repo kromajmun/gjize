@@ -15,14 +15,20 @@
       }
     },
     "android": {
-      "package": "com.gjize.app"
+      "package": "com.gjize.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FCF2F0"
+      }
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true
@@ -33,6 +39,7 @@
         "projectId": "5c0d4118-3865-4789-9844-41d40e1d4de5"
       }
     },
-    "owner": "majmun"
+    "owner": "majmun",
+    "icon": "./assets/icon.png"
   }
 }

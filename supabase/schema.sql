@@ -31,6 +31,8 @@ alter table recipes
   check (source_platform in ('youtube', 'instagram', 'web'));
 
 -- Catégorisation V1.1 : type de plat (auto à l'import) + statut (manuel).
+-- V1.4 : statuts étendus — to_test (À tester), planned (Planifiée),
+-- validated (Validée), rejected (Non validée).
 -- ALTER idempotent pour pouvoir ré-exécuter ce fichier sur une base existante.
 alter table recipes add column if not exists meal_type text;
 alter table recipes add column if not exists status text;
@@ -45,7 +47,7 @@ alter table recipes
   drop constraint if exists recipes_status_check;
 alter table recipes
   add constraint recipes_status_check
-  check (status in ('to_test', 'validated'));
+  check (status in ('to_test', 'planned', 'validated', 'rejected'));
 
 alter table recipes alter column meal_type set default 'plat';
 alter table recipes alter column status set default 'to_test';
@@ -180,3 +182,61 @@ on conflict (id) do update
   set public = excluded.public,
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
+
+-- ----------------------------------------------------------------------------
+-- V2.0 — Planning des repas (calendrier).
+-- Une ligne = une recette prévue un jour donné, au midi ou au soir.
+-- Plusieurs recettes possibles sur le même créneau (plat + dessert…).
+-- ----------------------------------------------------------------------------
+
+create table if not exists meal_plans (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  recipe_id uuid not null references recipes(id) on delete cascade,
+  planned_date date not null,
+  slot text not null default 'soir' check (slot in ('midi', 'soir')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists meal_plans_date_idx on meal_plans(planned_date);
+
+alter table meal_plans enable row level security;
+
+drop policy if exists "users see own meal_plans" on meal_plans;
+create policy "users see own meal_plans" on meal_plans
+  for all using (user_id is null or auth.uid() = user_id);
+
+-- ----------------------------------------------------------------------------
+-- V2.1 — Critères de recherche : saisons, régimes, profil nutritionnel.
+-- Déduits par Claude à l'import (et rattrapés par scripts/backfill-tags.js),
+-- modifiables à la main depuis la fiche. NULL = pas encore classée.
+--   seasons   : sous-ensemble de printemps / ete / automne / hiver
+--               (les 4 = toute l'année)
+--   diets     : sous-ensemble de vegetarien / vegan / sans_gluten / sans_lactose
+--   nutrition : healthy | equilibre | gourmand
+-- ----------------------------------------------------------------------------
+
+alter table recipes add column if not exists seasons text[];
+alter table recipes add column if not exists diets text[];
+alter table recipes add column if not exists nutrition text;
+
+alter table recipes drop constraint if exists recipes_seasons_check;
+alter table recipes add constraint recipes_seasons_check
+  check (seasons <@ array['printemps', 'ete', 'automne', 'hiver']::text[]);
+
+alter table recipes drop constraint if exists recipes_diets_check;
+alter table recipes add constraint recipes_diets_check
+  check (diets <@ array['vegetarien', 'vegan', 'sans_gluten', 'sans_lactose']::text[]);
+
+alter table recipes drop constraint if exists recipes_nutrition_check;
+alter table recipes add constraint recipes_nutrition_check
+  check (nutrition in ('healthy', 'equilibre', 'gourmand'));
+
+-- ----------------------------------------------------------------------------
+-- V2.2 — Favoris : un simple drapeau sur la recette, basculé depuis la fiche
+-- ou la carte, et filtrable dans l'onglet Recettes.
+-- ----------------------------------------------------------------------------
+
+alter table recipes add column if not exists is_favorite boolean not null default false;
+
+create index if not exists recipes_is_favorite_idx on recipes(is_favorite) where is_favorite;

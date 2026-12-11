@@ -14,8 +14,22 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api, Ingredient, MealType, Recipe, RecipeIngredientLink, RecipeStatus } from '../../lib/api';
-import { colors, radii, spacing } from '../../lib/theme';
+import {
+  api,
+  DIETS,
+  Ingredient,
+  MealType,
+  NUTRITIONS,
+  Recipe,
+  RecipeIngredientLink,
+  RecipePatch,
+  RECIPE_STATUSES,
+  RecipeStatus,
+  SEASONS,
+} from '../../lib/api';
+import { CalendarIcon, HeartIcon } from '../../components/Icons';
+import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
+import { PlanRecipeModal } from '../../components/PlanRecipeModal';
 
 const MEAL_TYPE_LABEL: Record<MealType, string> = {
   plat: 'Plat',
@@ -35,6 +49,7 @@ export default function RecipeScreen() {
   const queryClient = useQueryClient();
   // Bandeau de fidélité affiché uniquement quand on arrive depuis l'import
   // (les params ne sont jamais récupérés depuis la liste). Dismissable.
+  const [planOpen, setPlanOpen] = useState(false);
   const [showFidelity, setShowFidelity] = useState(
     Boolean(params.fidelity && params.fidelity_comment),
   );
@@ -64,6 +79,26 @@ export default function RecipeScreen() {
       return { previous };
     },
     onError: (_err, _next, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(['recipe', id], ctx.previous);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['recipes'] });
+      queryClient.invalidateQueries({ queryKey: ['recipe', id] });
+    },
+  });
+
+  // Saisons / régimes / profil : même principe optimiste que le statut.
+  const tagsMutation = useMutation({
+    mutationFn: (patch: RecipePatch) => api.updateRecipe(id, patch),
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: ['recipe', id] });
+      const previous = queryClient.getQueryData<Recipe>(['recipe', id]);
+      if (previous) {
+        queryClient.setQueryData<Recipe>(['recipe', id], { ...previous, ...patch } as Recipe);
+      }
+      return { previous };
+    },
+    onError: (_err, _patch, ctx) => {
       if (ctx?.previous) queryClient.setQueryData(['recipe', id], ctx.previous);
     },
     onSettled: () => {
@@ -130,7 +165,23 @@ export default function RecipeScreen() {
             />
           )}
           <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>
-          <Text style={styles.title}>{recipe.title}</Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, styles.titleText]}>{recipe.title}</Text>
+            <Pressable
+              onPress={() => tagsMutation.mutate({ is_favorite: !recipe.is_favorite })}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={recipe.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+              accessibilityState={{ selected: recipe.is_favorite }}
+              style={({ pressed }) => [
+                styles.favoriteButton,
+                recipe.is_favorite && styles.favoriteButtonActive,
+                pressed && { opacity: 0.7, transform: [{ scale: 0.92 }] },
+              ]}
+            >
+              <HeartIcon color={recipe.is_favorite ? colors.onAccent : colors.accent} filled={recipe.is_favorite} size={22} />
+            </Pressable>
+          </View>
 
           <View style={styles.metaRow}>
             <Pressable onPress={() => Linking.openURL(recipe.source_url)}>
@@ -138,25 +189,35 @@ export default function RecipeScreen() {
             </Pressable>
           </View>
 
+          <View style={styles.statusRow}>
+            {RECIPE_STATUSES.filter((opt) => !opt.auto || opt.value === recipe.status).map((opt) => {
+              const active = opt.value === recipe.status;
+              return (
+                <Pressable
+                  key={opt.value}
+                  onPress={() => statusMutation.mutate(opt.value)}
+                  disabled={active || opt.auto || statusMutation.isPending}
+                  style={({ pressed }) => [
+                    styles.statusChip,
+                    active && { backgroundColor: opt.color, borderColor: opt.color },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text style={[styles.statusChipText, active && styles.statusChipTextActive]}>
+                    {active ? '✓ ' : ''}
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <Pressable
-            onPress={() =>
-              statusMutation.mutate(recipe.status === 'to_test' ? 'validated' : 'to_test')
-            }
-            disabled={statusMutation.isPending}
-            style={({ pressed }) => [
-              styles.statusToggle,
-              recipe.status === 'validated' && styles.statusToggleValidated,
-              pressed && { opacity: 0.7 },
-            ]}
+            onPress={() => setPlanOpen(true)}
+            style={({ pressed }) => [styles.planButton, pressed && { opacity: 0.85 }]}
           >
-            <Text
-              style={[
-                styles.statusToggleText,
-                recipe.status === 'validated' && styles.statusToggleTextValidated,
-              ]}
-            >
-              {recipe.status === 'to_test' ? '◯ À tester · marquer validée' : '✓ Validée · marquer à tester'}
-            </Text>
+            <CalendarIcon color={colors.onAccent} size={20} />
+            <Text style={styles.planButtonText}>Planifier cette recette</Text>
           </Pressable>
 
           {(totalMinutes || recipe.servings) && (
@@ -170,6 +231,65 @@ export default function RecipeScreen() {
               {recipe.servings ? <Stat label="Portions" value={String(recipe.servings)} /> : null}
             </View>
           )}
+
+          <Section title="Classement">
+            {recipe.nutrition === null && (
+              <Text style={styles.tagsHint}>
+                Pas encore classée : choisis ci-dessous pour la retrouver avec les filtres.
+              </Text>
+            )}
+            <TagRow label="Saison">
+              {SEASONS.map((o) => {
+                const active = recipe.seasons?.includes(o.value) ?? false;
+                return (
+                  <TagChip
+                    key={o.value}
+                    label={o.label}
+                    active={active}
+                    onPress={() =>
+                      tagsMutation.mutate({
+                        seasons: active
+                          ? (recipe.seasons ?? []).filter((s) => s !== o.value)
+                          : [...(recipe.seasons ?? []), o.value],
+                      })
+                    }
+                  />
+                );
+              })}
+            </TagRow>
+            <TagRow label="Régime">
+              {DIETS.map((o) => {
+                const active = recipe.diets?.includes(o.value) ?? false;
+                return (
+                  <TagChip
+                    key={o.value}
+                    label={o.label}
+                    active={active}
+                    onPress={() =>
+                      tagsMutation.mutate({
+                        diets: active
+                          ? (recipe.diets ?? []).filter((d) => d !== o.value)
+                          : [...(recipe.diets ?? []), o.value],
+                      })
+                    }
+                  />
+                );
+              })}
+            </TagRow>
+            <TagRow label="Profil">
+              {NUTRITIONS.map((o) => {
+                const active = recipe.nutrition === o.value;
+                return (
+                  <TagChip
+                    key={o.value}
+                    label={o.label}
+                    active={active}
+                    onPress={() => tagsMutation.mutate({ nutrition: active ? null : o.value })}
+                  />
+                );
+              })}
+            </TagRow>
+          </Section>
 
           <Section title="Ingrédients">
             {recipe.recipe_ingredients && recipe.recipe_ingredients.length > 0
@@ -203,7 +323,33 @@ export default function RecipeScreen() {
           </Section>
         </View>
       </ScrollView>
+      <PlanRecipeModal
+        visible={planOpen}
+        recipeId={recipe.id}
+        recipeTitle={recipe.title}
+        onClose={() => setPlanOpen(false)}
+      />
     </SafeAreaView>
+  );
+}
+
+function TagRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.tagRow}>
+      <Text style={styles.tagRowLabel}>{label}</Text>
+      <View style={styles.tagRowChips}>{children}</View>
+    </View>
+  );
+}
+
+function TagChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.tagChip, active && styles.tagChipActive, pressed && { opacity: 0.7 }]}
+    >
+      <Text style={[styles.tagChipText, active && styles.tagChipTextActive]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -265,9 +411,9 @@ const FIDELITY_CONFIG: Record<
   'high' | 'medium' | 'low',
   { label: string; color: string; bg: string }
 > = {
-  high: { label: '✓ Extraction fidèle', color: colors.success, bg: '#EAF0E2' },
+  high: { label: '✓ Extraction fidèle', color: colors.success, bg: colors.successMuted },
   medium: { label: '◐ Extraction partielle', color: colors.accent, bg: colors.accentMuted },
-  low: { label: '! Extraction incertaine', color: colors.danger, bg: '#F4DEDE' },
+  low: { label: '! Extraction incertaine', color: colors.danger, bg: colors.dangerMuted },
 };
 
 function FidelityBanner({
@@ -294,6 +440,17 @@ function FidelityBanner({
 }
 
 const styles = StyleSheet.create({
+  planButton: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'center',
+    backgroundColor: colors.accent,
+    borderRadius: radii.pill,
+    paddingVertical: 16,
+    alignItems: 'center',
+    ...shadows.button,
+  },
+  planButtonText: { color: colors.onAccent, fontSize: 16, fontFamily: fonts.bold },
   container: { flex: 1, backgroundColor: colors.bg },
   center: {
     flex: 1,
@@ -303,46 +460,79 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.sm,
   },
-  errorTitle: { fontSize: 18, fontWeight: '600', color: colors.text },
-  errorText: { fontSize: 14, color: colors.textMuted, textAlign: 'center' },
+  errorTitle: { fontSize: 18, fontFamily: fonts.semibold, color: colors.text },
+  errorText: { fontFamily: fonts.regular, fontSize: 14, color: colors.textMuted, textAlign: 'center' },
   content: {
     paddingBottom: spacing.xxl,
     width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
   },
-  hero: { width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.accentMuted },
+  hero: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: colors.accentMuted,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+  },
   body: { padding: spacing.lg, gap: spacing.lg },
   eyebrow: {
+    alignSelf: 'flex-start',
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.accent,
+    fontFamily: fonts.bold,
+    color: colors.text,
+    backgroundColor: colors.pop,
+    borderRadius: 7,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-    marginBottom: -spacing.md,
+    transform: [{ rotate: '-3deg' }],
+    marginBottom: -spacing.sm,
   },
-  title: { fontSize: 26, fontWeight: '700', color: colors.text, lineHeight: 32 },
-  metaRow: { marginTop: -spacing.sm },
-  sourceLink: { color: colors.accent, fontSize: 14, fontWeight: '500' },
-  statusToggle: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.accent,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
+  title: {
+    fontSize: 32,
+    fontFamily: fonts.display,
+    color: colors.accent,
+    lineHeight: 35,
+    letterSpacing: -0.6,
   },
-  statusToggleValidated: {
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  titleText: { flex: 1 },
+  favoriteButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.success,
+    borderWidth: 1.5,
+    borderColor: colors.border,
   },
-  statusToggleText: {
-    color: '#FFF',
+  favoriteButtonActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  metaRow: { marginTop: -spacing.sm },
+  sourceLink: { color: colors.accent, fontSize: 14, fontFamily: fonts.semibold, textDecorationLine: 'underline' },
+  statusRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  statusChip: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
+  },
+  statusChipText: {
+    color: colors.text,
     fontSize: 13,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
   },
-  statusToggleTextValidated: {
-    color: colors.success,
+  statusChipTextActive: {
+    color: colors.onAccent,
   },
   statsRow: {
     flexDirection: 'row',
@@ -351,19 +541,39 @@ const styles = StyleSheet.create({
   },
   stat: {
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     minWidth: 96,
+    ...shadows.soft,
   },
-  statValue: { fontSize: 16, fontWeight: '600', color: colors.text },
-  statLabel: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  statValue: { fontSize: 22, fontFamily: fonts.display, color: colors.accent },
+  statLabel: { fontFamily: fonts.regular, fontSize: 11, color: colors.textMuted, marginTop: 2 },
   section: { gap: spacing.sm },
+  tagsHint: { fontFamily: fonts.regular, fontSize: 13, color: colors.textMuted, fontStyle: 'italic' },
+  tagRow: { gap: 6, marginBottom: spacing.xs },
+  tagRowLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  tagRowChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tagChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  tagChipActive: { backgroundColor: colors.accentMuted, borderColor: colors.accent },
+  tagChipText: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted },
+  tagChipTextActive: { fontFamily: fonts.semibold, color: colors.accent },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 22,
+    fontFamily: fonts.display,
     color: colors.text,
     marginBottom: spacing.xs,
   },
@@ -377,33 +587,33 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     gap: spacing.md,
   },
-  ingredientName: { flex: 1, fontSize: 15, color: colors.text },
-  ingredientNameLinked: { color: colors.accent, fontWeight: '500' },
-  ingredientQty: { fontSize: 14, color: colors.textMuted, fontWeight: '500' },
+  ingredientName: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.text },
+  ingredientNameLinked: { color: colors.accent, fontFamily: fonts.medium },
+  ingredientQty: { fontSize: 14, color: colors.textMuted, fontFamily: fonts.medium },
   stepRow: {
     flexDirection: 'row',
     gap: spacing.md,
     paddingVertical: spacing.sm,
   },
   stepNumber: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    overflow: 'hidden',
     backgroundColor: colors.accentMuted,
     color: colors.accent,
-    fontWeight: '700',
-    fontSize: 14,
+    fontFamily: fonts.display,
+    fontSize: 15,
     textAlign: 'center',
-    lineHeight: 28,
+    lineHeight: 30,
   },
-  stepText: { flex: 1, fontSize: 15, color: colors.text, lineHeight: 22 },
-  stepsEmpty: { fontSize: 15, color: colors.textMuted, lineHeight: 22, fontStyle: 'italic' },
-  deleteHeader: { color: colors.danger, fontSize: 15, fontWeight: '500', marginRight: 12 },
+  stepText: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.text, lineHeight: 22 },
+  stepsEmpty: { fontFamily: fonts.regular, fontSize: 15, color: colors.textMuted, lineHeight: 22, fontStyle: 'italic' },
+  deleteHeader: { color: colors.danger, fontSize: 15, fontFamily: fonts.medium, marginRight: 12 },
   fidelity: {
-    borderLeftWidth: 4,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.md,
     gap: spacing.xs,
   },
   fidelityHeader: {
@@ -413,16 +623,18 @@ const styles = StyleSheet.create({
   },
   fidelityLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: fonts.bold,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
   fidelityClose: {
+    fontFamily: fonts.regular,
     fontSize: 16,
     color: colors.textMuted,
     paddingHorizontal: spacing.xs,
   },
   fidelityComment: {
+    fontFamily: fonts.regular,
     fontSize: 13,
     color: colors.text,
     lineHeight: 18,

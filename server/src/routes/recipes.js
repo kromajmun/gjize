@@ -26,11 +26,13 @@ recipesRouter.get('/recipes/:id', async (req, res) => {
 
 recipesRouter.patch('/recipes/:id', async (req, res) => {
   try {
-    const { status, meal_type: mealType } = req.body ?? {};
-    if (status === undefined && mealType === undefined) {
-      return res.status(400).json({ error: 'Aucun champ à mettre à jour (status ou meal_type).' });
+    const { status, meal_type: mealType, seasons, diets, nutrition, is_favorite: isFavorite } = req.body ?? {};
+    if ([status, mealType, seasons, diets, nutrition, isFavorite].every((v) => v === undefined)) {
+      return res.status(400).json({
+        error: 'Aucun champ à mettre à jour (status, meal_type, seasons, diets, nutrition ou is_favorite).',
+      });
     }
-    const recipe = await updateRecipe(req.params.id, { status, mealType });
+    const recipe = await updateRecipe(req.params.id, { status, mealType, seasons, diets, nutrition, isFavorite });
     if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
     res.json({ recipe });
   } catch (err) {

@@ -5,6 +5,7 @@ import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../config.js';
+import { DIETS, NUTRITIONS, SEASONS, sanitizeTags } from '../pipeline/tags.js';
 
 const THUMBNAIL_BUCKET = 'thumbnails';
 const SECRETS_BUCKET = 'secrets';
@@ -154,6 +155,7 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
       source_platform: sourcePlatform,
       title: recipe.title,
       meal_type: recipe.meal_type ?? 'plat',
+      ...sanitizeTags(recipe),
       servings: recipe.servings ?? null,
       prep_time_minutes: recipe.prep_time_minutes ?? null,
       cook_time_minutes: recipe.cook_time_minutes ?? null,
@@ -183,18 +185,31 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
  * Liste les recettes (V1 : toutes, ordre antéchronologique).
  * Le payload exclut volontairement raw_transcript pour rester léger côté liste.
  */
-export async function listRecipes({ limit = 100 } = {}) {
+// Colonnes renvoyées par les listes (sans transcript ni étapes, pour rester léger).
+const RECIPE_SUMMARY_COLUMNS =
+  'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, servings, meal_type, status, is_favorite, seasons, diets, nutrition, created_at';
+
+export async function listRecipes({ limit = 1000 } = {}) {
   const supabase = getSupabase();
   if (!supabase) return [];
 
   const { data, error } = await supabase
     .from('recipes')
-    .select('id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, servings, meal_type, status, created_at')
+    .select(`${RECIPE_SUMMARY_COLUMNS}, ingredients`)
     .order('created_at', { ascending: false })
     .limit(limit);
 
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
-  return data ?? [];
+  // La recherche texte de l'app porte aussi sur les ingrédients : on n'envoie
+  // que leurs noms (affiché + générique), pas les quantités.
+  return (data ?? []).map(({ ingredients, ...recipe }) => {
+    const names = new Set();
+    for (const ing of ingredients ?? []) {
+      if (ing?.name) names.add(ing.name);
+      if (ing?.canonical_name) names.add(ing.canonical_name);
+    }
+    return { ...recipe, ingredient_names: [...names] };
+  });
 }
 
 /**
@@ -433,7 +448,7 @@ export async function listRecipesByIngredient(ingredientId, { limit = 100 } = {}
   const { data, error } = await supabase
     .from('recipe_ingredients')
     .select(
-      'recipes(id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, servings, meal_type, status, created_at)',
+      `recipes(${RECIPE_SUMMARY_COLUMNS})`,
     )
     .eq('ingredient_id', ingredientId)
     .limit(limit);
@@ -453,21 +468,21 @@ export async function listRecipesByIngredient(ingredientId, { limit = 100 } = {}
   return out;
 }
 
-const ALLOWED_STATUS = new Set(['to_test', 'validated']);
+const ALLOWED_STATUS = new Set(['to_test', 'planned', 'validated', 'rejected']);
 const ALLOWED_MEAL_TYPE = new Set(['plat', 'dessert', 'sauce', 'boisson']);
 
 /**
- * Met à jour partiellement une recette (status et/ou meal_type).
+ * Met à jour partiellement une recette (status, meal_type, saisons, régimes, profil).
  * Renvoie la ligne mise à jour, ou null si Supabase est désactivé / id introuvable.
  */
-export async function updateRecipe(id, { status, mealType } = {}) {
+export async function updateRecipe(id, { status, mealType, seasons, diets, nutrition, isFavorite } = {}) {
   const supabase = getSupabase();
   if (!supabase) return null;
 
   const patch = { updated_at: new Date().toISOString() };
   if (status !== undefined) {
     if (!ALLOWED_STATUS.has(status)) {
-      throw new Error(`status invalide (attendu: to_test | validated, reçu: ${status})`);
+      throw new Error(`status invalide (attendu: to_test | planned | validated | rejected, reçu: ${status})`);
     }
     patch.status = status;
   }
@@ -476,6 +491,30 @@ export async function updateRecipe(id, { status, mealType } = {}) {
       throw new Error(`meal_type invalide (attendu: plat | dessert | sauce | boisson, reçu: ${mealType})`);
     }
     patch.meal_type = mealType;
+  }
+  if (seasons !== undefined) {
+    if (!Array.isArray(seasons) || seasons.some((s) => !SEASONS.includes(s))) {
+      throw new Error(`seasons invalide (attendu: tableau parmi ${SEASONS.join(' | ')})`);
+    }
+    patch.seasons = [...new Set(seasons)];
+  }
+  if (diets !== undefined) {
+    if (!Array.isArray(diets) || diets.some((d) => !DIETS.includes(d))) {
+      throw new Error(`diets invalide (attendu: tableau parmi ${DIETS.join(' | ')})`);
+    }
+    patch.diets = [...new Set(diets)];
+  }
+  if (nutrition !== undefined) {
+    if (nutrition !== null && !NUTRITIONS.includes(nutrition)) {
+      throw new Error(`nutrition invalide (attendu: ${NUTRITIONS.join(' | ')}, reçu: ${nutrition})`);
+    }
+    patch.nutrition = nutrition;
+  }
+  if (isFavorite !== undefined) {
+    if (typeof isFavorite !== 'boolean') {
+      throw new Error(`is_favorite invalide (attendu: true | false, reçu: ${isFavorite})`);
+    }
+    patch.is_favorite = isFavorite;
   }
 
   const { data, error } = await supabase
@@ -537,3 +576,101 @@ export async function uploadThumbnailFromUrl(sourceUrl, thumbnailUrl) {
     return null;
   }
 }
+
+// ----------------------------------------------------------------------------
+// Planning des repas (table meal_plans).
+// ----------------------------------------------------------------------------
+
+const ALLOWED_SLOT = new Set(['midi', 'soir']);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MEAL_PLAN_SELECT =
+  'id, recipe_id, planned_date, slot, created_at, recipes ( id, title, thumbnail_url, meal_type, status, prep_time_minutes, cook_time_minutes )';
+
+/** Liste les repas planifiés entre deux dates incluses (YYYY-MM-DD). */
+export async function listMealPlans({ from, to }) {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
+    throw new Error('Paramètres from/to attendus au format YYYY-MM-DD.');
+  }
+
+  const { data, error } = await supabase
+    .from('meal_plans')
+    .select(MEAL_PLAN_SELECT)
+    .gte('planned_date', from)
+    .lte('planned_date', to)
+    .order('planned_date', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data ?? [];
+}
+
+/** Planifie une recette à une date et un créneau donnés. */
+export async function createMealPlan({ recipeId, date, slot = 'soir' }) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase non configuré.');
+  if (!recipeId) throw new Error('recipe_id manquant.');
+  if (!DATE_RE.test(date ?? '')) throw new Error('date attendue au format YYYY-MM-DD.');
+  if (!ALLOWED_SLOT.has(slot)) throw new Error(`slot invalide (attendu: midi | soir, reçu: ${slot})`);
+
+  const { data, error } = await supabase
+    .from('meal_plans')
+    .insert({ recipe_id: recipeId, planned_date: date, slot })
+    .select(MEAL_PLAN_SELECT)
+    .single();
+
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+
+  const status = await syncPlannedStatus(recipeId);
+  if (status && data?.recipes) data.recipes.status = status;
+  return data;
+}
+
+/** Retire une recette du planning. */
+export async function deleteMealPlan(id) {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+
+  const { data, error } = await supabase
+    .from('meal_plans')
+    .delete()
+    .eq('id', id)
+    .select('recipe_id');
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+
+  const recipeId = data?.[0]?.recipe_id;
+  if (recipeId) await syncPlannedStatus(recipeId);
+  return true;
+}
+
+/**
+ * Statut « Planifiée » automatique, piloté par le planning :
+ *  - la recette a au moins un créneau planifié et est « À tester » → « Planifiée » ;
+ *  - la recette n'a plus aucun créneau et est « Planifiée » → retour à « À tester ».
+ * Les statuts posés à la main (Validée / Non validée) ne sont jamais écrasés.
+ * Renvoie le statut courant de la recette (ou null si introuvable).
+ */
+async function syncPlannedStatus(recipeId) {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  const { count, error: countErr } = await supabase
+    .from('meal_plans')
+    .select('id', { count: 'exact', head: true })
+    .eq('recipe_id', recipeId);
+  if (countErr) throw new Error(`Erreur Supabase : ${countErr.message}`);
+
+  const [from, to] = count > 0 ? ['to_test', 'planned'] : ['planned', 'to_test'];
+  const { error: updErr } = await supabase
+    .from('recipes')
+    .update({ status: to, updated_at: new Date().toISOString() })
+    .eq('id', recipeId)
+    .eq('status', from);
+  if (updErr) throw new Error(`Erreur Supabase : ${updErr.message}`);
+
+  const { data, error } = await supabase.from('recipes').select('status').eq('id', recipeId).maybeSingle();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data?.status ?? null;
+}
+

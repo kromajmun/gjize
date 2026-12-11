@@ -1,16 +1,21 @@
-// Palette : ivoire chaud + un accent rouille pour l'action, vert sauge en
-// secondaire. Évite délibérément le défaut "cream + serif italics" dans lequel
-// les modèles tendent à tomber par défaut.
+// Direction « Confiture » : crème rosée, bordeaux pour l'action, framboise en
+// accent, formes très arrondies (boutons pilule, cartes 24 px) et une petite
+// ombre pleine sous les actions principales.
 export const colors = {
-  bg: '#FAF7F2',
+  bg: '#FFF4F2', // crème rosée
   surface: '#FFFFFF',
-  border: '#E5DFD3',
-  text: '#1F1B16',
-  textMuted: '#6B6358',
-  accent: '#B85842',
-  accentMuted: '#F2DCD4',
-  success: '#5C7A4A',
-  danger: '#9B2D2D',
+  border: '#F1D3D8',
+  text: '#3B0A18', // lie de vin
+  textMuted: '#8A4A5A',
+  accent: '#7A1631', // bordeaux
+  accentMuted: '#FBD9DE', // rose poudré
+  pop: '#F29CAE', // framboise
+  onAccent: '#FFFFFF',
+  success: '#4F7A55', // basilic
+  successMuted: '#E7F0E4',
+  danger: '#B3261E',
+  dangerMuted: '#FBE1DE',
+  overlay: 'rgba(59, 10, 24, 0.45)',
 };
 
 export const spacing = {
@@ -23,12 +28,26 @@ export const spacing = {
 };
 
 export const radii = {
-  sm: 6,
-  md: 10,
-  lg: 16,
+  sm: 10,
+  md: 16,
+  lg: 24,
+  pill: 999,
 };
 
+// Chaque graisse est une famille distincte (expo-google-fonts) : on passe par
+// fontFamily plutôt que fontWeight.
 export const fonts = {
-  display: 'System',
-  body: 'System',
+  display: 'BricolageGrotesque_800ExtraBold',
+  displaySemi: 'BricolageGrotesque_600SemiBold',
+  regular: 'DMSans_400Regular',
+  medium: 'DMSans_500Medium',
+  semibold: 'DMSans_600SemiBold',
+  bold: 'DMSans_700Bold',
+};
+
+// Ombre pleine, sans flou, sous les boutons d'action (« on a envie d'appuyer »).
+export const shadows = {
+  button: { boxShadow: `0px 4px 0px ${colors.text}` },
+  pop: { boxShadow: `0px 4px 0px ${colors.accent}` },
+  soft: { boxShadow: `0px 2px 0px ${colors.border}` },
 };

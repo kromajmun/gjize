@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
-import { colors, radii, spacing } from '../lib/theme';
+import { colors, radii, spacing, fonts, shadows } from '../lib/theme';
 
 const PUSHEEN_GIFS = [
   'https://pusheen.com/wp-content/uploads/2017/10/tumblr_owum6vsKMa1qhy6c9o1_1280.gif',
@@ -103,7 +103,8 @@ export default function ImportScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.kav}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">   
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.pageTitle}>Importer une recette</Text>   
           {mutation.isError && (
             <View style={[styles.statusBox, styles.statusError]}>
               <Text style={styles.statusTitle}>Échec de l'import</Text>
@@ -163,7 +164,7 @@ export default function ImportScreen() {
             ]}
           >
             {mutation.isPending ? (
-              <ActivityIndicator color="#FFF" />
+              <ActivityIndicator color={colors.onAccent} />
             ) : (
               <Text style={styles.buttonText}>Importer la recette</Text>
             )}
@@ -195,18 +196,26 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
   },
-  label: { fontSize: 14, fontWeight: '600', color: colors.text },
+  pageTitle: {
+    fontFamily: fonts.display,
+    fontSize: 30,
+    letterSpacing: -0.5,
+    color: colors.accent,
+    marginBottom: spacing.xs,
+  },
+  label: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   input: {
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
+    fontFamily: fonts.regular,
     fontSize: 16,
     color: colors.text,
   },
-  hint: { fontSize: 12, color: colors.textMuted },
+  hint: { fontFamily: fonts.regular, fontSize: 12, color: colors.textMuted },
   notesInput: {
     minHeight: 96,
     paddingTop: spacing.md,
@@ -214,20 +223,22 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   notesHelp: {
+    fontFamily: fonts.regular,
     fontSize: 12,
     color: colors.textMuted,
     lineHeight: 17,
   },
   button: {
     backgroundColor: colors.accent,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
+    paddingVertical: 16,
+    borderRadius: radii.pill,
     alignItems: 'center',
     marginTop: spacing.md,
+    ...shadows.button,
   },
   buttonDisabled: { opacity: 0.4 },
   buttonPressed: { opacity: 0.85 },
-  buttonText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
+  buttonText: { color: colors.onAccent, fontSize: 16, fontFamily: fonts.bold },
   statusBox: {
     backgroundColor: colors.accentMuted,
     padding: spacing.md,
@@ -236,10 +247,10 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   statusError: {
-    backgroundColor: '#F8E5E2',
+    backgroundColor: colors.dangerMuted,
   },
-  statusTitle: { fontSize: 14, fontWeight: '600', color: colors.text },
-  statusText: { fontSize: 13, color: colors.text, lineHeight: 18 },
+  statusTitle: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
+  statusText: { fontFamily: fonts.regular, fontSize: 13, color: colors.text, lineHeight: 18 },
   progressBox: {
     marginTop: spacing.lg,
     alignItems: 'center',
@@ -252,7 +263,7 @@ const styles = StyleSheet.create({
   },
   progressStep: {
     fontSize: 14,
-    fontWeight: '500',
+    fontFamily: fonts.medium,
     color: colors.text,
     textAlign: 'center',
   },

@@ -1,3 +1,5 @@
+import { colors } from './theme';
+
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 export type Ingredient = {
@@ -21,7 +23,44 @@ export type IngredientDetail = {
 };
 
 export type MealType = 'plat' | 'dessert' | 'sauce' | 'boisson';
-export type RecipeStatus = 'to_test' | 'validated';
+export type RecipeStatus = 'to_test' | 'planned' | 'validated' | 'rejected';
+
+/**
+ * Libellés + couleurs des statuts, partagés par les écrans liste / fiche / ingrédient.
+ * `auto` : statut posé par le serveur (ajout au planning), pas choisi à la main.
+ */
+export const RECIPE_STATUSES: { value: RecipeStatus; label: string; color: string; auto?: boolean }[] = [
+  { value: 'to_test', label: 'À tester', color: colors.accent },
+  { value: 'planned', label: 'Planifiée', color: '#4A6A8A', auto: true },
+  { value: 'validated', label: 'Validée', color: colors.success },
+  { value: 'rejected', label: 'Non validée', color: colors.danger },
+];
+
+export type Season = 'printemps' | 'ete' | 'automne' | 'hiver';
+export type Diet = 'vegetarien' | 'vegan' | 'sans_gluten' | 'sans_lactose';
+export type Nutrition = 'healthy' | 'equilibre' | 'gourmand';
+
+export const SEASONS: { value: Season; label: string }[] = [
+  { value: 'printemps', label: 'Printemps' },
+  { value: 'ete', label: 'Été' },
+  { value: 'automne', label: 'Automne' },
+  { value: 'hiver', label: 'Hiver' },
+];
+
+export const DIETS: { value: Diet; label: string }[] = [
+  { value: 'vegetarien', label: 'Végétarien' },
+  { value: 'vegan', label: 'Vegan' },
+  { value: 'sans_gluten', label: 'Sans gluten' },
+  { value: 'sans_lactose', label: 'Sans lactose' },
+];
+
+export const NUTRITIONS: { value: Nutrition; label: string }[] = [
+  { value: 'healthy', label: 'Healthy' },
+  { value: 'equilibre', label: 'Équilibré' },
+  { value: 'gourmand', label: 'Gourmand' },
+];
+
+export const statusMeta = (s: RecipeStatus) => RECIPE_STATUSES.find((x) => x.value === s) ?? RECIPE_STATUSES[0];
 
 export type RecipeSummary = {
   id: string;
@@ -34,7 +73,23 @@ export type RecipeSummary = {
   servings: number | null;
   meal_type: MealType;
   status: RecipeStatus;
+  is_favorite: boolean;
+  // Critères de recherche — null tant que la recette n'a pas été classée.
+  seasons: Season[] | null;
+  diets: Diet[] | null;
+  nutrition: Nutrition | null;
   created_at: string;
+  // Noms des ingrédients (liste /recipes uniquement), pour la recherche texte.
+  ingredient_names?: string[];
+};
+
+export type RecipePatch = {
+  status?: RecipeStatus;
+  meal_type?: MealType;
+  seasons?: Season[];
+  diets?: Diet[];
+  nutrition?: Nutrition | null;
+  is_favorite?: boolean;
 };
 
 export type RecipeIngredientLink = {
@@ -58,6 +113,20 @@ export type Recipe = RecipeSummary & {
   // Toujours absent sur GET /recipes/:id.
   fidelity?: 'high' | 'medium' | 'low';
   fidelity_comment?: string;
+};
+
+export type MealSlot = 'midi' | 'soir';
+
+export type MealPlan = {
+  id: string;
+  recipe_id: string;
+  planned_date: string; // YYYY-MM-DD
+  slot: MealSlot;
+  created_at: string;
+  recipes: Pick<
+    RecipeSummary,
+    'id' | 'title' | 'thumbnail_url' | 'meal_type' | 'status' | 'prep_time_minutes' | 'cook_time_minutes'
+  > | null;
 };
 
 export type ImportResponse = {
@@ -109,11 +178,25 @@ export const api = {
   deleteRecipe: (id: string) =>
     request<{ ok: true }>(`/recipes/${id}`, { method: 'DELETE' }),
 
-  updateRecipe: (id: string, patch: { status?: RecipeStatus; meal_type?: MealType }) =>
+  updateRecipe: (id: string, patch: RecipePatch) =>
     request<{ recipe: Recipe }>(`/recipes/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }).then((r) => r.recipe),
+
+  listMealPlans: (from: string, to: string) =>
+    request<{ meal_plans: MealPlan[] }>(`/meal-plans?from=${from}&to=${to}`).then(
+      (r) => r.meal_plans,
+    ),
+
+  createMealPlan: (params: { recipe_id: string; date: string; slot: MealSlot }) =>
+    request<{ meal_plan: MealPlan }>('/meal-plans', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    }).then((r) => r.meal_plan),
+
+  deleteMealPlan: (id: string) =>
+    request<{ ok: true }>(`/meal-plans/${id}`, { method: 'DELETE' }),
 
   listIngredients: (query?: string) => {
     const qs = query && query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';

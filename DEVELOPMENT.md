@@ -23,6 +23,7 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Filtres + tri + recherche sur la liste de recettes | ✅ V1.3 |
 | Import depuis pages web (JSON-LD schema.org/Recipe) | ✅ V1.4 |
 | Notes utilisateur à l'import (commentaires, adaptations, exclusions) | ✅ V1.5 |
+| Planning des repas (accueil calendrier semaine/mois, midi/soir) | ✅ V2.0 — table `meal_plans` |
 | Test sur Instagram | ⏳ |
 
 ---
