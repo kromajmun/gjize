@@ -71,6 +71,10 @@ export default function RootLayout() {
         <Stack.Screen name="recipe/[id]" options={{ title: '' }} />
         <Stack.Screen name="ingredients/[id]" options={{ title: '' }} />
         <Stack.Screen
+          name="courses"
+          options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+        />
+        <Stack.Screen
           name="cuisine/[id]"
           options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
         />

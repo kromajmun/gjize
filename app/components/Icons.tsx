@@ -245,6 +245,16 @@ export function LinkIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
   );
 }
 
+/** Deux feuilles superposées : « copier ». */
+export function CopyIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <Path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />
+    </Svg>
+  );
+}
+
 /** Bulle Messenger (éclair stylisé dans une bulle). */
 export function MessengerIcon({ size = 18, color, strokeWidth = 2 }: IconProps) {
   return (

@@ -33,11 +33,16 @@ import {
   useDeleteMealPlan,
   useMealPlans,
 } from '../../lib/mealPlans';
+import { shoppingHref } from '../../lib/shopping';
 import { RecipePickerModal } from '../../components/RecipePickerModal';
 import { PotIcon } from '../../components/Icons';
 import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 
 type View_ = 'week' | 'month';
+
+const catShopping = require('../../assets/images/cat-shopping.png');
+const CAT_SHOPPING_RATIO = 550 / 560;
+const SHOPPING_CAT_WIDTH = 110;
 
 // Vue et période persistées au niveau module pour survivre aux navigations
 // (comme les filtres de la recherche).
@@ -172,6 +177,25 @@ export default function PlanningScreen() {
             <Text style={styles.arrowText}>›</Text>
           </Pressable>
         </View>
+
+        {view === 'week' && plannedThisPeriod > 0 && (
+          <Pressable
+            onPress={() => router.push(shoppingHref(weekStart))}
+            accessibilityRole="button"
+            accessibilityLabel="Ouvrir la liste de courses de la semaine"
+            style={({ pressed }) => [styles.shoppingCta, pressed && styles.shoppingCtaPressed]}
+          >
+            {/* Le chat au caddie dépasse du bouton, comme sur « On mange quoi ? » */}
+            <Image source={catShopping} style={styles.shoppingCat} resizeMode="contain" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.shoppingTitle}>Liste de courses</Text>
+              <Text style={styles.shoppingSubtitle}>
+                {plannedThisPeriod} repas, rangés par rayon
+              </Text>
+            </View>
+            <Text style={styles.shoppingArrow}>→</Text>
+          </Pressable>
+        )}
 
         {error && (
           <View style={styles.errorBox}>
@@ -492,6 +516,30 @@ const styles = StyleSheet.create({
   errorText: { color: colors.text, fontFamily: fonts.regular, fontSize: 13 },
 
   weekList: { gap: spacing.md },
+  shoppingCta: {
+    marginTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.lg + 2,
+    paddingRight: spacing.xl,
+    paddingLeft: SHOPPING_CAT_WIDTH + spacing.lg + spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.accent,
+    ...shadows.button,
+  },
+  shoppingCtaPressed: { transform: [{ translateY: 3 }], boxShadow: `0px 1px 0px ${colors.text}` },
+  shoppingCat: {
+    position: 'absolute',
+    left: spacing.sm,
+    bottom: -4,
+    width: SHOPPING_CAT_WIDTH,
+    height: SHOPPING_CAT_WIDTH / CAT_SHOPPING_RATIO,
+    transform: [{ rotate: '-5deg' }],
+  },
+  shoppingTitle: { fontFamily: fonts.display, fontSize: 22, color: colors.onAccent, letterSpacing: -0.3 },
+  shoppingSubtitle: { fontFamily: fonts.medium, fontSize: 13, color: colors.accentMuted, marginTop: 1 },
+  shoppingArrow: { fontFamily: fonts.display, fontSize: 24, color: colors.onAccent },
   dayCard: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,

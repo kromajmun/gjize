@@ -1,36 +1,54 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MealSlot } from '../lib/api';
 import { addDays, MONTHS, today, toISODate, WEEKDAYS_SHORT, weekdayIndex } from '../lib/dates';
 import { SLOT_LABEL, SLOTS, useCreateMealPlan } from '../lib/mealPlans';
+import { PortionsStepper } from './PortionsStepper';
 import { colors, radii, spacing, fonts, shadows } from '../lib/theme';
 
 const DAYS_AHEAD = 21;
 
 /**
  * Planifier une recette depuis sa fiche : on choisit un jour (3 semaines à
- * venir) et un créneau midi / soir.
+ * venir), un créneau midi / soir et, si la recette les indique, les portions
+ * (pré-remplies avec celles choisies sur la fiche) : la liste de courses
+ * met les quantités à l'échelle.
  */
 export function PlanRecipeModal({
   visible,
   recipeId,
   recipeTitle,
+  recipeServings = null,
+  initialServings = null,
   onClose,
 }: {
   visible: boolean;
   recipeId: string;
   recipeTitle: string;
+  recipeServings?: number | null;
+  initialServings?: number | null;
   onClose: () => void;
 }) {
   const start = today();
   const days = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(start, i));
   const [selected, setSelected] = useState(toISODate(start));
   const [slot, setSlot] = useState<MealSlot>('soir');
+  const [servings, setServings] = useState<number | null>(initialServings ?? recipeServings);
   const create = useCreateMealPlan();
+
+  // À chaque ouverture, on repart des portions choisies sur la fiche.
+  useEffect(() => {
+    if (visible) setServings(initialServings ?? recipeServings);
+  }, [visible, initialServings, recipeServings]);
 
   const submit = () =>
     create.mutate(
-      { recipe_id: recipeId, date: selected, slot },
+      {
+        recipe_id: recipeId,
+        date: selected,
+        slot,
+        servings: servings && servings !== recipeServings ? servings : null,
+      },
       { onSuccess: () => onClose() },
     );
 
@@ -78,6 +96,13 @@ export function PlanRecipeModal({
               </Pressable>
             ))}
           </View>
+
+          {recipeServings ? (
+            <View style={styles.portionsRow}>
+              <Text style={styles.portionsLabel}>Portions</Text>
+              <PortionsStepper value={servings ?? recipeServings} onChange={setServings} />
+            </View>
+          ) : null}
 
           {create.error && <Text style={styles.error}>{(create.error as Error).message}</Text>}
 
@@ -150,6 +175,8 @@ const styles = StyleSheet.create({
   slotChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   slotChipText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   slotChipTextActive: { color: colors.onAccent },
+  portionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  portionsLabel: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   error: { color: colors.danger, fontFamily: fonts.regular, fontSize: 13 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
   cancel: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },

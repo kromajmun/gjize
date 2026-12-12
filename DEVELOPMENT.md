@@ -27,6 +27,7 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Fiche recette : four, partage, classement en icônes, cases à cocher, commentaires | ✅ V2.3 — table `recipe_comments` |
 | Valeurs nutritionnelles estimées (kcal, protéines / portion, Nutri-Score 2023) — table CIQUAL 2025 | ✅ V2.4 — `recipes.nutrition_facts`, `ingredients.ciqual_code` |
 | Mode cuisine (une étape à la fois, écran allumé via expo-keep-awake, minuteurs d'un tap, ingrédients de l'étape) | ✅ V2.5 — route `cuisine/[id]` |
+| Liste de courses depuis le planning (rayons par règles, quantités fusionnées, portions par repas, cases cochées) | ✅ V2.6 — route `courses`, table `shopping_items` |
 | Test sur Instagram | ⏳ |
 
 ---

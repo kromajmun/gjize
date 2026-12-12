@@ -503,6 +503,8 @@ export default function RecipeScreen() {
         visible={planOpen}
         recipeId={recipe.id}
         recipeTitle={recipe.title}
+        recipeServings={recipe.servings}
+        initialServings={servingsChoice}
         onClose={() => setPlanOpen(false)}
       />
     </SafeAreaView>

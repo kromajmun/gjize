@@ -175,11 +175,63 @@ export type MealPlan = {
   recipe_id: string;
   planned_date: string; // YYYY-MM-DD
   slot: MealSlot;
+  // Portions prévues pour ce repas (null = celles de la recette).
+  servings: number | null;
+  // Repas retiré de la liste de courses.
+  shopping_excluded: boolean;
   created_at: string;
   recipes: Pick<
     RecipeSummary,
-    'id' | 'title' | 'thumbnail_url' | 'meal_type' | 'status' | 'prep_time_minutes' | 'cook_time_minutes' | 'rest_time_minutes'
+    | 'id'
+    | 'title'
+    | 'thumbnail_url'
+    | 'meal_type'
+    | 'status'
+    | 'servings'
+    | 'prep_time_minutes'
+    | 'cook_time_minutes'
+    | 'rest_time_minutes'
   > | null;
+};
+
+export type ShoppingMeal = {
+  id: string; // meal_plan id
+  recipe_id: string;
+  title: string;
+  thumbnail_url: string | null;
+  date: string; // YYYY-MM-DD
+  slot: MealSlot;
+  servings: number | null;
+  recipe_servings: number | null;
+  scale: number;
+  excluded: boolean;
+};
+
+export type ShoppingItem = {
+  key: string;
+  name: string;
+  quantity: string | null; // « 700 g + 2 c. à s. », null si aucune quantité
+  sources: { meal_plan_id: string; recipe_id: string; title: string; date: string; slot: MealSlot; quantity: string | null }[];
+  checked: boolean;
+};
+
+export type ShoppingAisle = {
+  key: string;
+  label: string;
+  emoji: string;
+  pantry: boolean; // « Placard », replié par défaut
+  items: ShoppingItem[];
+};
+
+export type ShoppingExtra = { id: string; label: string; checked: boolean };
+
+export type ShoppingList = {
+  week: string; // lundi, YYYY-MM-DD
+  from: string;
+  to: string;
+  meals: ShoppingMeal[];
+  aisles: ShoppingAisle[];
+  extras: ShoppingExtra[];
 };
 
 export type ImportResponse = {
@@ -259,7 +311,7 @@ export const api = {
       (r) => r.meal_plans,
     ),
 
-  createMealPlan: (params: { recipe_id: string; date: string; slot: MealSlot }) =>
+  createMealPlan: (params: { recipe_id: string; date: string; slot: MealSlot; servings?: number | null }) =>
     request<{ meal_plan: MealPlan }>('/meal-plans', {
       method: 'POST',
       body: JSON.stringify(params),
@@ -267,6 +319,33 @@ export const api = {
 
   deleteMealPlan: (id: string) =>
     request<{ ok: true }>(`/meal-plans/${id}`, { method: 'DELETE' }),
+
+  updateMealPlan: (id: string, patch: { servings?: number | null; shopping_excluded?: boolean }) =>
+    request<{ meal_plan: MealPlan }>(`/meal-plans/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }).then((r) => r.meal_plan),
+
+  getShoppingList: (week: string, from: string) =>
+    request<ShoppingList>(`/shopping-list?week=${week}&from=${from}`),
+
+  setShoppingCheck: (params: { week: string; key: string; checked: boolean }) =>
+    request<{ ok: true }>('/shopping-list/checks', { method: 'PATCH', body: JSON.stringify(params) }),
+
+  addShoppingExtra: (params: { week: string; label: string }) =>
+    request<{ extra: ShoppingExtra }>('/shopping-list/extras', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    }).then((r) => r.extra),
+
+  updateShoppingExtra: (id: string, checked: boolean) =>
+    request<{ extra: ShoppingExtra }>(`/shopping-list/extras/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ checked }),
+    }).then((r) => r.extra),
+
+  deleteShoppingExtra: (id: string) =>
+    request<{ ok: true }>(`/shopping-list/extras/${id}`, { method: 'DELETE' }),
 
   listIngredients: (query?: string) => {
     const qs = query && query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';

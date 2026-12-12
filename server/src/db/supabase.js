@@ -646,7 +646,15 @@ export async function uploadThumbnailFromUrl(sourceUrl, thumbnailUrl) {
 const ALLOWED_SLOT = new Set(['midi', 'soir']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MEAL_PLAN_SELECT =
-  'id, recipe_id, planned_date, slot, created_at, recipes ( id, title, thumbnail_url, meal_type, status, prep_time_minutes, cook_time_minutes, rest_time_minutes )';
+  'id, recipe_id, planned_date, slot, servings, shopping_excluded, created_at, recipes ( id, title, thumbnail_url, meal_type, status, servings, prep_time_minutes, cook_time_minutes, rest_time_minutes )';
+
+/** Portions d'un repas planifié : entier 1–50, ou null (= celles de la recette). */
+function parseServings(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 50) throw new Error('servings attendu entre 1 et 50.');
+  return n;
+}
 
 /** Liste les repas planifiés entre deux dates incluses (YYYY-MM-DD). */
 export async function listMealPlans({ from, to }) {
@@ -669,7 +677,7 @@ export async function listMealPlans({ from, to }) {
 }
 
 /** Planifie une recette à une date et un créneau donnés. */
-export async function createMealPlan({ recipeId, date, slot = 'soir' }) {
+export async function createMealPlan({ recipeId, date, slot = 'soir', servings = null }) {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase non configuré.');
   if (!recipeId) throw new Error('recipe_id manquant.');
@@ -678,7 +686,7 @@ export async function createMealPlan({ recipeId, date, slot = 'soir' }) {
 
   const { data, error } = await supabase
     .from('meal_plans')
-    .insert({ recipe_id: recipeId, planned_date: date, slot })
+    .insert({ recipe_id: recipeId, planned_date: date, slot, servings: parseServings(servings) })
     .select(MEAL_PLAN_SELECT)
     .single();
 
@@ -686,6 +694,30 @@ export async function createMealPlan({ recipeId, date, slot = 'soir' }) {
 
   const status = await syncPlannedStatus(recipeId);
   if (status && data?.recipes) data.recipes.status = status;
+  return data;
+}
+
+/**
+ * Modifie un repas planifié : portions et/ou retrait de la liste de courses.
+ * Seules les clés présentes dans `patch` sont modifiées.
+ */
+export async function updateMealPlan(id, patch = {}) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase non configuré.');
+
+  const update = {};
+  if ('servings' in patch) update.servings = parseServings(patch.servings);
+  if ('shopping_excluded' in patch) update.shopping_excluded = Boolean(patch.shopping_excluded);
+  if (!Object.keys(update).length) throw new Error('Rien à modifier (servings, shopping_excluded).');
+
+  const { data, error } = await supabase
+    .from('meal_plans')
+    .update(update)
+    .eq('id', id)
+    .select(MEAL_PLAN_SELECT)
+    .maybeSingle();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  if (!data) throw new Error('Repas planifié introuvable.');
   return data;
 }
 
@@ -736,6 +768,117 @@ async function syncPlannedStatus(recipeId) {
   return data?.status ?? null;
 }
 
+
+// ----------------------------------------------------------------------------
+// Liste de courses : sources (planning) + état de la semaine (shopping_items).
+// ----------------------------------------------------------------------------
+
+const SHOPPING_PLAN_SELECT = `id, recipe_id, planned_date, slot, servings, shopping_excluded,
+  recipes ( id, title, thumbnail_url, servings,
+    recipe_ingredients ( ingredient_id, raw_name, quantity, unit, position,
+      ingredients ( canonical_name, display_name ) ) )`;
+
+/** Repas planifiés d'une période, avec les lignes d'ingrédients de chaque recette. */
+export async function listShoppingPlans({ from, to }) {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+  if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
+    throw new Error('Paramètres from/to attendus au format YYYY-MM-DD.');
+  }
+
+  const { data, error } = await supabase
+    .from('meal_plans')
+    .select(SHOPPING_PLAN_SELECT)
+    .gte('planned_date', from)
+    .lte('planned_date', to)
+    .order('planned_date', { ascending: true })
+    .order('slot', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data ?? [];
+}
+
+const SHOPPING_ITEM_SELECT = 'id, week_start, item_key, label, checked, created_at';
+
+function assertWeek(weekStart) {
+  if (!DATE_RE.test(weekStart ?? '')) throw new Error('week attendu au format YYYY-MM-DD.');
+}
+
+/** État sauvegardé de la liste d'une semaine (cases cochées + ajouts manuels). */
+export async function listShoppingItems(weekStart) {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+  assertWeek(weekStart);
+
+  const { data, error } = await supabase
+    .from('shopping_items')
+    .select(SHOPPING_ITEM_SELECT)
+    .eq('week_start', weekStart);
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data ?? [];
+}
+
+/** Coche ou décoche un ingrédient de la liste générée. */
+export async function setShoppingCheck({ weekStart, itemKey, checked }) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase non configuré.');
+  assertWeek(weekStart);
+  if (!itemKey) throw new Error('key manquant.');
+
+  const { error } = await supabase
+    .from('shopping_items')
+    .upsert(
+      { week_start: weekStart, item_key: String(itemKey), checked: Boolean(checked) },
+      { onConflict: 'week_start,item_key' },
+    );
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return true;
+}
+
+/** Ajoute un article hors recettes (PQ, café…). */
+export async function addShoppingExtra({ weekStart, label }) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase non configuré.');
+  assertWeek(weekStart);
+  const text = String(label ?? '').trim().replace(/\s+/g, ' ');
+  if (!text || text.length > 120) throw new Error('Article attendu (1 à 120 caractères).');
+
+  const { data, error } = await supabase
+    .from('shopping_items')
+    .insert({ week_start: weekStart, label: text })
+    .select(SHOPPING_ITEM_SELECT)
+    .single();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data;
+}
+
+/** Coche ou décoche un article ajouté à la main. */
+export async function updateShoppingExtra(id, { checked }) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase non configuré.');
+
+  const { data, error } = await supabase
+    .from('shopping_items')
+    .update({ checked: Boolean(checked) })
+    .eq('id', id)
+    .is('item_key', null)
+    .select(SHOPPING_ITEM_SELECT)
+    .maybeSingle();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  if (!data) throw new Error('Article introuvable.');
+  return data;
+}
+
+/** Supprime un article ajouté à la main. */
+export async function deleteShoppingExtra(id) {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+
+  const { error } = await supabase.from('shopping_items').delete().eq('id', id).is('item_key', null);
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return true;
+}
 
 const COMMENT_SELECT = 'id, recipe_id, body, created_at';
 const COMMENT_MAX_LENGTH = 2000;

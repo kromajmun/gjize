@@ -286,3 +286,44 @@ alter table recipes add column if not exists times_estimated boolean not null de
 
 alter table recipes add column if not exists nutrition_facts jsonb;
 alter table ingredients add column if not exists ciqual_code text;
+
+-- ----------------------------------------------------------------------------
+-- V2.6 — Liste de courses générée depuis le planning.
+--   meal_plans.servings           : portions prévues pour ce repas (NULL = celles
+--                                   de la recette). Les quantités de la liste
+--                                   sont mises à l'échelle en conséquence.
+--   meal_plans.shopping_excluded  : repas retiré de la liste de courses
+--                                   (« mardi soir je mange dehors »).
+--   shopping_items                : état de la liste d'une semaine (lundi =
+--                                   week_start) : ingrédients cochés (item_key
+--                                   renseigné) et articles ajoutés à la main
+--                                   (label renseigné, item_key NULL).
+-- La liste elle-même n'est pas stockée : le serveur la recalcule depuis le
+-- planning à chaque ouverture (routes/shopping.js).
+-- ----------------------------------------------------------------------------
+
+alter table meal_plans add column if not exists servings integer check (servings is null or servings between 1 and 50);
+alter table meal_plans add column if not exists shopping_excluded boolean not null default false;
+
+create table if not exists shopping_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  week_start date not null,
+  item_key text,
+  label text check (label is null or char_length(label) between 1 and 120),
+  checked boolean not null default false,
+  created_at timestamptz not null default now(),
+  check ((item_key is null) <> (label is null))
+);
+
+-- Index unique non partiel (les NULL restent distincts) : permet l'upsert
+-- `on conflict (week_start, item_key)` des cases cochées.
+create unique index if not exists shopping_items_week_key_idx
+  on shopping_items(week_start, item_key);
+create index if not exists shopping_items_week_idx on shopping_items(week_start);
+
+alter table shopping_items enable row level security;
+
+drop policy if exists "users see own shopping_items" on shopping_items;
+create policy "users see own shopping_items" on shopping_items
+  for all using (user_id is null or auth.uid() = user_id);

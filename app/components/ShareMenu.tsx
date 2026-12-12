@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import * as Linking from 'expo-linking';
 import { Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { LinkIcon, MessengerIcon, ShareIcon } from './Icons';
+import { CopyIcon, LinkIcon, MessengerIcon, ShareIcon } from './Icons';
 import { IconButton } from './IconButton';
 import { colors, fonts, radii, spacing } from '../lib/theme';
 
@@ -27,12 +27,12 @@ function recipeUrl(recipeId: string): string {
   return webUrl ? `${webUrl}/recipe/${recipeId}` : Linking.createURL(`/recipe/${recipeId}`);
 }
 
-const isMobileWeb = () =>
+export const isMobileWeb = () =>
   Platform.OS === 'web' &&
   typeof navigator !== 'undefined' &&
   /android|iphone|ipad|ipod/i.test(navigator.userAgent);
 
-async function copyToClipboard(text: string): Promise<boolean> {
+export async function copyToClipboard(text: string): Promise<boolean> {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
   try {
     await navigator.clipboard.writeText(text);
@@ -57,7 +57,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 
 /**
  * Bouton « Partager » à côté du cœur des favoris : ouvre un petit menu ancré
- * sous le bouton avec « Copier le lien » et « Envoyer sur Messenger ».
+ * sous le bouton avec « Copier le lien » et « Partager à Gros chat / Catou ».
  * `onFeedback` affiche un message de confirmation (toast) côté écran.
  */
 export function ShareMenu({
@@ -69,22 +69,9 @@ export function ShareMenu({
   recipeTitle: string;
   onFeedback: (message: string) => void;
 }) {
-  const buttonRef = useRef<View>(null);
-  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
-
-  const open = () => {
-    buttonRef.current?.measureInWindow((x, y, width, height) => {
-      const viewportWidth =
-        Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerWidth : x + width;
-      setAnchor({ top: y + height + 8, right: Math.max(spacing.md, viewportWidth - (x + width)) });
-    });
-  };
-  const close = () => setAnchor(null);
-
   const url = recipeUrl(recipeId);
 
   const copyLink = async () => {
-    close();
     if (await copyToClipboard(url)) {
       onFeedback('Lien copié dans le presse-papier');
       return;
@@ -100,7 +87,6 @@ export function ShareMenu({
   };
 
   const shareOnMessenger = async () => {
-    close();
     // Message prêt à coller (Messenger ne sait pas pré-remplir le texte).
     const message = `🍳 ${recipeTitle}, on se le fait ? ${url}`;
     const deepLink = `fb-messenger://share/?link=${encodeURIComponent(url)}`;
@@ -125,11 +111,102 @@ export function ShareMenu({
   };
 
   return (
+    <ShareMenuButton
+      buttonLabel="Partager la recette"
+      copyLabel="Copier le lien"
+      onCopy={copyLink}
+      onMessenger={shareOnMessenger}
+    />
+  );
+}
+
+/**
+ * Même menu pour un texte brut (la liste de courses) : « Copier la liste »
+ * copie le texte, « Partager à Gros chat / Catou » le copie et ouvre la
+ * conversation Messenger (le lien de partage Messenger n'accepte qu'une URL,
+ * pas un texte). Sur mobile natif, la feuille de partage du système.
+ */
+export function TextShareMenu({
+  buttonLabel,
+  copyLabel,
+  title,
+  getText,
+  onFeedback,
+}: {
+  buttonLabel: string;
+  copyLabel: string;
+  title: string;
+  getText: () => string;
+  onFeedback: (message: string) => void;
+}) {
+  const copy = async () => {
+    const text = getText();
+    if (await copyToClipboard(text)) {
+      onFeedback('Liste copiée dans le presse-papier');
+      return;
+    }
+    if (Platform.OS !== 'web') Share.share({ message: text, title }).catch(() => {});
+    else onFeedback('Copie impossible dans ce navigateur');
+  };
+
+  const shareOnMessenger = async () => {
+    const text = getText();
+    if (Platform.OS !== 'web') {
+      Share.share({ message: text, title }).catch(() => {});
+      return;
+    }
+    const copied = await copyToClipboard(text);
+    window.open(MESSENGER_THREAD_URL, '_blank', 'noopener');
+    onFeedback(copied ? 'Liste copiée : colle-la dans la conversation' : 'Copie impossible dans ce navigateur');
+  };
+
+  return (
+    <ShareMenuButton
+      buttonLabel={buttonLabel}
+      copyLabel={copyLabel}
+      copyIcon={<CopyIcon color={colors.accent} />}
+      onCopy={copy}
+      onMessenger={shareOnMessenger}
+    />
+  );
+}
+
+/** Bouton carré + menu ancré dessous : « copier » / « Partager à Gros chat / Catou ». */
+function ShareMenuButton({
+  buttonLabel,
+  copyLabel,
+  copyIcon = <LinkIcon color={colors.accent} />,
+  onCopy,
+  onMessenger,
+}: {
+  buttonLabel: string;
+  copyLabel: string;
+  copyIcon?: React.ReactNode;
+  onCopy: () => void | Promise<void>;
+  onMessenger: () => void | Promise<void>;
+}) {
+  const buttonRef = useRef<View>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+
+  const open = () => {
+    buttonRef.current?.measureInWindow((x, y, width, height) => {
+      const viewportWidth =
+        Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerWidth : x + width;
+      setAnchor({ top: y + height + 8, right: Math.max(spacing.md, viewportWidth - (x + width)) });
+    });
+  };
+  const close = () => setAnchor(null);
+  const run = (action: () => void | Promise<void>) => () => {
+    close();
+    action();
+  };
+
+  return (
     <>
       <IconButton
         ref={buttonRef}
         onPress={open}
-        label="Partager la recette"
+        label={buttonLabel}
         tooltip="Partager"
         hideTooltipWhenActive
         active={anchor !== null}
@@ -139,12 +216,12 @@ export function ShareMenu({
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer le menu" />
         {anchor && (
           <View style={[styles.menu, { top: anchor.top, right: anchor.right }]}>
-            <MenuItem icon={<LinkIcon color={colors.accent} />} label="Copier le lien" onPress={copyLink} />
+            <MenuItem icon={copyIcon} label={copyLabel} onPress={run(onCopy)} />
             <View style={styles.separator} />
             <MenuItem
               icon={<MessengerIcon color={colors.accent} />}
               label="Partager à Gros chat / Catou"
-              onPress={shareOnMessenger}
+              onPress={run(onMessenger)}
             />
           </View>
         )}

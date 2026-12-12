@@ -4,6 +4,7 @@ import { importRouter } from './routes/import.js';
 import { recipesRouter } from './routes/recipes.js';
 import { ingredientsRouter } from './routes/ingredients.js';
 import { mealPlansRouter } from './routes/mealPlans.js';
+import { shoppingRouter } from './routes/shopping.js';
 
 const app = express();
 
@@ -32,6 +33,7 @@ app.use(importRouter);
 app.use(recipesRouter);
 app.use(ingredientsRouter);
 app.use(mealPlansRouter);
+app.use(shoppingRouter);
 
 app.use((err, _req, res, _next) => {
   console.error('[unhandled]', err);
