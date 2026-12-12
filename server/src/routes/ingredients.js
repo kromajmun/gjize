@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   listIngredients,
-  getIngredientById,
+  resolveIngredientEntry,
   listRecipesByIngredient,
 } from '../db/supabase.js';
 
@@ -20,9 +20,10 @@ ingredientsRouter.get('/ingredients', async (req, res) => {
 
 ingredientsRouter.get('/ingredients/:id', async (req, res) => {
   try {
-    const ingredient = await getIngredientById(req.params.id);
-    if (!ingredient) return res.status(404).json({ error: 'Ingrédient introuvable.' });
-    const recipes = await listRecipesByIngredient(ingredient.id);
+    const entry = await resolveIngredientEntry(req.params.id);
+    if (!entry) return res.status(404).json({ error: 'Ingrédient introuvable.' });
+    const { ingredient, ingredientIds } = entry;
+    const recipes = await listRecipesByIngredient(ingredientIds);
     res.json({ ingredient, recipes });
   } catch (err) {
     console.error('[ingredients] get :', err);

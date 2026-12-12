@@ -31,6 +31,7 @@ import {
 } from '../../lib/api';
 import { currentSeason, formatDuration, totalMinutesOf } from '../../lib/recipes';
 import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PotIcon, SearchIcon } from '../../components/Icons';
+import { NutriScoreMini } from '../../components/NutritionCard';
 import { colors, focusRing, radii, spacing, fonts, shadows } from '../../lib/theme';
 import { useFocus } from '../../lib/useFocus';
 
@@ -233,7 +234,7 @@ export default function SearchScreen() {
   const showControls = !!data && data.length > 0;
   const noMatch = !!data && data.length > 0 && filtered.length === 0;
   const noFavorites = favoritesOnly && !!data && !data.some((r) => r.is_favorite);
-  const unclassified = (data ?? []).filter((r) => r.nutrition === null).length;
+  const unclassified = (data ?? []).filter((r) => r.seasons === null).length;
 
   // Pastilles des filtres actifs, chacune retirable d'un tap.
   const activeChips: { key: string; label: string; remove: () => void }[] = [];
@@ -492,11 +493,11 @@ function FilterPanel({
                 />
               ))}
             </FilterSection>
-            <FilterSection title="Profil">
+            <FilterSection title="Profil · d'après le Nutri-Score">
               {NUTRITIONS.map((o) => (
                 <Chip
                   key={o.value}
-                  label={o.label}
+                  label={`${o.label} · ${o.grades}`}
                   active={filters.nutritions.includes(o.value)}
                   onPress={() => onChange({ ...filters, nutritions: toggle(filters.nutritions, o.value) })}
                 />
@@ -535,7 +536,7 @@ function FilterPanel({
             {unclassified > 0 && (
               <Text style={styles.sheetHint}>
                 {unclassified} recette{unclassified > 1 ? 's' : ''} pas encore classée
-                {unclassified > 1 ? 's' : ''} (saison, régime, profil) : elle
+                {unclassified > 1 ? 's' : ''} (saison, régime) : elle
                 {unclassified > 1 ? 's' : ''} n'apparai{unclassified > 1 ? 'ssent' : 't'} pas avec ces filtres.
               </Text>
             )}
@@ -690,6 +691,11 @@ function RecipeCard({
             size={compact ? 17 : 19}
           />
         </Pressable>
+        {recipe.nutriscore_grade ? (
+          <View style={styles.cardNutriscore}>
+            <NutriScoreMini grade={recipe.nutriscore_grade} compact={compact} />
+          </View>
+        ) : null}
         {recipe.status !== 'validated' && (
           <View
             style={[
@@ -1091,6 +1097,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  cardNutriscore: {
+    position: 'absolute',
+    bottom: spacing.sm,
+    left: spacing.sm,
   },
   cardFavorite: {
     position: 'absolute',

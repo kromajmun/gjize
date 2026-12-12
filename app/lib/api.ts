@@ -14,7 +14,15 @@ export type IngredientSummary = {
   canonical_name: string;
   display_name: string;
   recipe_count: number;
+  // Ingrédients regroupés sous cette entrée (« Chocolat » ← Cacao, Chocolat noir…).
+  members?: string[];
 };
+
+/** Ingrédients regroupés à afficher sous le nom, ou null si l'entrée n'est pas un groupe. */
+export function groupedMembers(i: IngredientSummary): string[] | null {
+  const m = i.members ?? [];
+  return m.some((name) => name !== i.display_name) ? m : null;
+}
 
 export type IngredientDetail = {
   id: string;
@@ -54,10 +62,11 @@ export const DIETS: { value: Diet; label: string }[] = [
   { value: 'sans_lactose', label: 'Sans lactose' },
 ];
 
-export const NUTRITIONS: { value: Nutrition; label: string }[] = [
-  { value: 'healthy', label: 'Healthy' },
-  { value: 'equilibre', label: 'Équilibré' },
-  { value: 'gourmand', label: 'Gourmand' },
+// Profil déduit du Nutri-Score par le serveur (pas modifiable à la main).
+export const NUTRITIONS: { value: Nutrition; label: string; grades: string }[] = [
+  { value: 'healthy', label: 'Healthy', grades: 'A-B' },
+  { value: 'equilibre', label: 'Équilibré', grades: 'C' },
+  { value: 'gourmand', label: 'Gourmand', grades: 'D-E' },
 ];
 
 export const statusMeta = (s: RecipeStatus) => RECIPE_STATUSES.find((x) => x.value === s) ?? RECIPE_STATUSES[0];
@@ -78,6 +87,8 @@ export type RecipeSummary = {
   meal_type: MealType;
   status: RecipeStatus;
   is_favorite: boolean;
+  // Lettre du Nutri-Score estimé (listes uniquement), null si non calculé.
+  nutriscore_grade?: NutriScoreGrade | null;
   // Critères de recherche — null tant que la recette n'a pas été classée.
   seasons: Season[] | null;
   diets: Diet[] | null;
@@ -92,7 +103,6 @@ export type RecipePatch = {
   meal_type?: MealType;
   seasons?: Season[];
   diets?: Diet[];
-  nutrition?: Nutrition | null;
   is_favorite?: boolean;
 };
 

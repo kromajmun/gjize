@@ -12,10 +12,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api, IngredientSummary } from '../../lib/api';
+import { api, groupedMembers, IngredientSummary } from '../../lib/api';
 import { colors, focusRing, radii, spacing, fonts, shadows } from '../../lib/theme';
 import { useFocus } from '../../lib/useFocus';
 import { getSeasons, Season, SEASON_LABELS } from '../../lib/seasons';
+import { IngredientModal } from '../../components/IngredientModal';
+import { SeasonTags } from '../../components/SeasonTags';
 
 const SEASON_FILTERS: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
 
@@ -24,6 +26,7 @@ export default function IngredientsScreen() {
   const [query, setQuery] = useState('');
   const searchFocus = useFocus();
   const [season, setSeason] = useState<Season | null>(null);
+  const [opened, setOpened] = useState<IngredientSummary | null>(null);
 
   // Lien depuis la bannière de saison de l'accueil : /ingredients?saison=hiver.
   const { saison } = useLocalSearchParams<{ saison?: string }>();
@@ -122,8 +125,16 @@ export default function IngredientsScreen() {
           )
         }
         renderItem={({ item }) => (
-          <IngredientRow ingredient={item} onPress={() => router.push(`/ingredients/${item.id}`)} />
+          <IngredientRow ingredient={item} onPress={() => setOpened(item)} />
         )}
+      />
+      <IngredientModal
+        ingredient={opened}
+        onClose={() => setOpened(null)}
+        onOpenRecipe={(recipeId) => {
+          setOpened(null);
+          router.push(`/recipe/${recipeId}`);
+        }}
       />
     </SafeAreaView>
   );
@@ -165,24 +176,22 @@ function IngredientRow({
   ingredient: IngredientSummary;
   onPress: () => void;
 }) {
+  const members = groupedMembers(ingredient);
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      <View style={styles.rowMain}>
-        <Text style={styles.rowName}>{ingredient.display_name}</Text>
-        {getSeasons(ingredient.canonical_name || ingredient.display_name).map((s) => {
-          const season = SEASON_LABELS[s];
-          return (
-            <Text
-              key={s}
-              style={[styles.seasonTag, { color: season.color, backgroundColor: season.bg }]}
-            >
-              {season.emoji} {season.label}
-            </Text>
-          );
-        })}
+      <View style={styles.rowText}>
+        <View style={styles.rowMain}>
+          <Text style={styles.rowName}>{ingredient.display_name}</Text>
+          <SeasonTags name={ingredient.canonical_name || ingredient.display_name} />
+        </View>
+        {members ? (
+          <Text style={styles.rowMembers} numberOfLines={1}>
+            {members.join(' · ')}
+          </Text>
+        ) : null}
       </View>
       <Text style={styles.rowCount}>
         {ingredient.recipe_count} {ingredient.recipe_count > 1 ? 'recettes' : 'recette'}
@@ -272,8 +281,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   rowPressed: { opacity: 0.7 },
+  rowText: { flex: 1, gap: 3, marginRight: spacing.sm },
+  rowMembers: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textMuted,
+  },
   rowMain: {
-    flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
@@ -285,14 +299,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     color: colors.text,
     marginRight: spacing.xs,
-  },
-  seasonTag: {
-    fontSize: 11,
-    fontFamily: fonts.semibold,
-    borderRadius: radii.pill,
-    overflow: 'hidden',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
   },
   rowCount: {
     fontSize: 12,

@@ -5,8 +5,15 @@ import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../config.js';
-import { DIETS, NUTRITIONS, SEASONS, sanitizeTags } from '../pipeline/tags.js';
+import { DIETS, SEASONS, profileFromGrade, sanitizeTags } from '../pipeline/tags.js';
 import { sanitizeTimes } from '../pipeline/times.js';
+import {
+  GROUP_ID_PREFIX,
+  groupByKey,
+  groupOf,
+  isHiddenIngredient,
+  normalizeName,
+} from '../catalog/ingredientGroups.js';
 
 const THUMBNAIL_BUCKET = 'thumbnails';
 const SECRETS_BUCKET = 'secrets';
@@ -187,7 +194,9 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
  */
 // Colonnes renvoyées par les listes (sans transcript ni étapes, pour rester léger).
 const RECIPE_SUMMARY_COLUMNS =
-  'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, rest_time_minutes, times_estimated, servings, meal_type, status, is_favorite, seasons, diets, nutrition, created_at';
+  'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, rest_time_minutes, times_estimated, servings, meal_type, status, is_favorite, seasons, diets, nutrition, created_at, ' +
+  // Seule la lettre du Nutri-Score, pas le détail nutritionnel (trop lourd pour une liste).
+  'nutriscore_grade:nutrition_facts->nutriscore->>grade';
 
 export async function listRecipes({ limit = 1000 } = {}) {
   const supabase = getSupabase();
@@ -395,34 +404,88 @@ export async function listCanonicalNames() {
 }
 
 /**
- * Liste les ingrédients du catalogue avec le nombre de recettes qui les utilisent.
- * Si `query` est fourni, filtre par sous-chaîne sur canonical_name (ILIKE %q%).
+ * Liste les ingrédients pour la page « Ingrédients » : variantes regroupées
+ * (« Chocolat noir » → Chocolat, id `g-<clé>`), ingrédients sans intérêt pour
+ * la recherche masqués (eau, sel…), avec le nombre de recettes distinctes.
+ * Si `query` est fourni, filtre par sous-chaîne (sans accents) sur le nom
+ * affiché ou sur le nom d'un des ingrédients regroupés.
  */
 export async function listIngredients({ query } = {}) {
   const supabase = getSupabase();
   if (!supabase) return [];
 
-  let req = supabase
+  const { data, error } = await supabase
     .from('ingredients')
     .select('id, canonical_name, display_name, recipe_ingredients(recipe_id)')
     .order('canonical_name', { ascending: true });
-
-  if (query && query.trim()) {
-    const q = query.trim().toLowerCase();
-    req = req.ilike('canonical_name', `%${q}%`);
-  }
-
-  const { data, error } = await req;
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
 
-  return (data ?? [])
-    .map((row) => ({
-      id: row.id,
-      canonical_name: row.canonical_name,
-      display_name: row.display_name,
-      recipe_count: Array.isArray(row.recipe_ingredients) ? row.recipe_ingredients.length : 0,
+  const entries = new Map();
+  for (const row of data ?? []) {
+    const recipeIds = (row.recipe_ingredients ?? []).map((ri) => ri.recipe_id);
+    if (recipeIds.length === 0) continue; // on n'expose que ceux liés à au moins 1 recette
+    if (isHiddenIngredient(row.canonical_name)) continue;
+
+    const group = groupOf(row.canonical_name);
+    const id = group ? `${GROUP_ID_PREFIX}${group.key}` : row.id;
+    let entry = entries.get(id);
+    if (!entry) {
+      entry = {
+        id,
+        canonical_name: group ? group.canonical : row.canonical_name,
+        display_name: group ? group.label : row.display_name,
+        members: [],
+        recipeIds: new Set(),
+      };
+      entries.set(id, entry);
+    }
+    entry.members.push(row.display_name);
+    recipeIds.forEach((r) => entry.recipeIds.add(r));
+  }
+
+  const q = normalizeName(query);
+  return [...entries.values()]
+    .filter(
+      (e) =>
+        !q ||
+        normalizeName(e.display_name).includes(q) ||
+        e.members.some((m) => normalizeName(m).includes(q)),
+    )
+    .map((e) => ({
+      id: e.id,
+      canonical_name: e.canonical_name,
+      display_name: e.display_name,
+      recipe_count: e.recipeIds.size,
+      // Ingrédients regroupés sous cette entrée (un seul s'il n'y a pas de groupe).
+      members: e.members,
     }))
-    .filter((row) => row.recipe_count > 0); // on n'expose que ceux liés à au moins 1 recette
+    .sort((a, b) => normalizeName(a.display_name).localeCompare(normalizeName(b.display_name)));
+}
+
+/**
+ * Entrée de la page Ingrédients à partir de son id : groupe (`g-<clé>`) ou
+ * ingrédient seul (uuid). Renvoie { ingredient, ingredientIds } ou null.
+ */
+export async function resolveIngredientEntry(id) {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  if (id.startsWith(GROUP_ID_PREFIX)) {
+    const group = groupByKey(id.slice(GROUP_ID_PREFIX.length));
+    if (!group) return null;
+    const { data, error } = await supabase.from('ingredients').select('id, canonical_name');
+    if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+    const ingredientIds = (data ?? [])
+      .filter((r) => groupOf(r.canonical_name)?.key === group.key)
+      .map((r) => r.id);
+    return {
+      ingredient: { id, canonical_name: group.canonical, display_name: group.label },
+      ingredientIds,
+    };
+  }
+
+  const ingredient = await getIngredientById(id);
+  return ingredient ? { ingredient, ingredientIds: [ingredient.id] } : null;
 }
 
 /** Détail d'un ingrédient. */
@@ -440,8 +503,13 @@ export async function getIngredientById(id) {
   return data;
 }
 
-/** Liste les recettes utilisant un ingrédient donné, mêmes colonnes que listRecipes. */
-export async function listRecipesByIngredient(ingredientId, { limit = 100 } = {}) {
+/**
+ * Liste les recettes utilisant un ingrédient (ou l'un des ingrédients d'un
+ * groupe), mêmes colonnes que listRecipes.
+ */
+export async function listRecipesByIngredient(ingredientIds, { limit = 200 } = {}) {
+  const ids = Array.isArray(ingredientIds) ? ingredientIds : [ingredientIds];
+  if (ids.length === 0) return [];
   const supabase = getSupabase();
   if (!supabase) return [];
 
@@ -450,7 +518,7 @@ export async function listRecipesByIngredient(ingredientId, { limit = 100 } = {}
     .select(
       `recipes(${RECIPE_SUMMARY_COLUMNS})`,
     )
-    .eq('ingredient_id', ingredientId)
+    .in('ingredient_id', ids)
     .limit(limit);
 
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
@@ -475,7 +543,7 @@ const ALLOWED_MEAL_TYPE = new Set(['plat', 'dessert', 'sauce', 'boisson']);
  * Met à jour partiellement une recette (status, meal_type, saisons, régimes, profil).
  * Renvoie la ligne mise à jour, ou null si Supabase est désactivé / id introuvable.
  */
-export async function updateRecipe(id, { status, mealType, seasons, diets, nutrition, isFavorite } = {}) {
+export async function updateRecipe(id, { status, mealType, seasons, diets, isFavorite } = {}) {
   const supabase = getSupabase();
   if (!supabase) return null;
 
@@ -503,12 +571,6 @@ export async function updateRecipe(id, { status, mealType, seasons, diets, nutri
       throw new Error(`diets invalide (attendu: tableau parmi ${DIETS.join(' | ')})`);
     }
     patch.diets = [...new Set(diets)];
-  }
-  if (nutrition !== undefined) {
-    if (nutrition !== null && !NUTRITIONS.includes(nutrition)) {
-      throw new Error(`nutrition invalide (attendu: ${NUTRITIONS.join(' | ')}, reçu: ${nutrition})`);
-    }
-    patch.nutrition = nutrition;
   }
   if (isFavorite !== undefined) {
     if (typeof isFavorite !== 'boolean') {
@@ -761,7 +823,8 @@ export async function saveRecipeNutrition(recipeId, facts, codes = new Map()) {
 
   const { data, error } = await supabase
     .from('recipes')
-    .update({ nutrition_facts: facts })
+    // Le profil Healthy / Équilibré / Gourmand suit toujours le Nutri-Score.
+    .update({ nutrition_facts: facts, nutrition: profileFromGrade(facts?.nutriscore?.grade) })
     .eq('id', recipeId)
     .select('id, nutrition_facts')
     .maybeSingle();

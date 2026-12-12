@@ -1,7 +1,8 @@
-// Rattrapage des critères de recherche (saisons, régimes, profil nutritionnel)
+// Rattrapage des critères de recherche (saisons, régimes)
 // sur les recettes existantes, via Claude.
 //
-// Par défaut, ne traite que les recettes pas encore classées (nutrition NULL).
+// Par défaut, ne traite que les recettes pas encore classées (seasons NULL).
+// Le profil Healthy / Équilibré / Gourmand vient du Nutri-Score (backfill-nutrition.js).
 // Idempotent : on peut le relancer sans risque.
 //
 // Usage : depuis server/
@@ -27,7 +28,7 @@ if (!supabase) {
 }
 
 let query = supabase.from('recipes').select('id, title, meal_type, ingredients, steps');
-if (!ALL) query = query.is('nutrition', null);
+if (!ALL) query = query.is('seasons', null);
 const { data: recipes, error } = await query;
 if (error) {
   console.error('Erreur lecture recipes :', error.message);
@@ -50,7 +51,7 @@ const TOOL = {
   input_schema: {
     type: 'object',
     properties: TAGS_SCHEMA_PROPERTIES,
-    required: ['seasons', 'diets_check', 'diets', 'nutrition'],
+    required: ['seasons', 'diets_check', 'diets'],
   },
 };
 
@@ -91,7 +92,7 @@ async function worker() {
       }
       done++;
       console.log(
-        `✓ [${done + failed}/${recipes.length}] ${recipe.title} → ${tags.nutrition} · ${tags.seasons.join(', ')} · ${tags.diets.join(', ') || '—'}`,
+        `✓ [${done + failed}/${recipes.length}] ${recipe.title} → ${tags.seasons.join(', ')} · ${tags.diets.join(', ') || '—'}`,
       );
     } catch (err) {
       failed++;

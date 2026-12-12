@@ -119,7 +119,6 @@ const SAVE_RECIPE_TOOL = {
       'seasons',
       'diets_check',
       'diets',
-      'nutrition',
     ],
   },
 };

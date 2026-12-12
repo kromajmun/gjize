@@ -1,7 +1,12 @@
 // Saisonnalité des fruits & légumes (France métropolitaine), pour afficher une
-// étiquette à côté des ingrédients. On ne garde que la ou les saisons
-// principales ; les ingrédients non saisonniers (sel, farine, pâtes…) n'ont
-// pas d'étiquette.
+// étiquette à côté des ingrédients. Les ingrédients non saisonniers (sel,
+// farine, pâtes…) n'ont pas d'étiquette.
+//
+// Source : calendrier ADEME / Impact CO2 (impactco2.fr/outils/fruitsetlegumes).
+// Une saison compte si au moins 2 de ses 3 mois sont de saison (ou 1 mois si
+// le produit n'a qu'une saison très courte). Printemps = mars–mai, été =
+// juin–août, automne = sept.–nov., hiver = déc.–fév.
+// Les produits absents de l'ADEME (herbes, pomme de terre…) restent estimés.
 
 export type Season = 'printemps' | 'ete' | 'automne' | 'hiver';
 
@@ -12,7 +17,7 @@ export const SEASON_LABELS: Record<Season, { label: string; emoji: string; color
   hiver: { label: 'Hiver', emoji: '❄️', color: '#2F5577', bg: '#DDEBF7' },
 };
 
-const SEASON_ORDER: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
+export const SEASON_ORDER: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
 
 const P: Season = 'printemps';
 const E: Season = 'ete';
@@ -22,11 +27,11 @@ const H: Season = 'hiver';
 // Clés normalisées : minuscules, sans accents, au singulier.
 const SEASONS: Record<string, Season[]> = {
   // Légumes
-  ail: [E],
-  artichaut: [P, E],
+  ail: [E, A],
+  artichaut: [E],
   asperge: [P],
   aubergine: [E],
-  avocat: [H],
+  avocat: [H, P], // novembre → avril
   betterave: [A, H],
   blette: [E, A],
   brocoli: [A],
@@ -40,43 +45,43 @@ const SEASONS: Record<string, Season[]> = {
   chataigne: [A],
   'chou-fleur': [A, H],
   'chou fleur': [A, H],
-  'chou de bruxelles': [H],
+  'chou de bruxelles': [A, H],
   chou: [A, H],
   'chou rouge': [A, H],
   'chou kale': [H],
   kale: [H],
   ciboulette: [P, E],
-  citrouille: [A],
-  concombre: [E],
+  citrouille: [A, H],
+  concombre: [E, A],
   courge: [A, H],
-  courgette: [E],
-  cresson: [P],
-  echalote: [E],
-  endive: [H],
-  epinard: [P],
+  courgette: [E, A],
+  cresson: [P, E, A, H], // toute l'année
+  echalote: [A],
+  endive: [P, H],
+  epinard: [P, A, H],
   'feve': [P],
-  fenouil: [E],
-  'haricot vert': [E],
+  fenouil: [E, A],
+  'haricot vert': [E, A],
   'haricot': [E],
   'haricot rouge': [],
   'haricot blanc': [],
-  laitue: [P, E],
-  mache: [H],
+  laitue: [E],
+  mache: [A, H],
   mais: [E],
-  navet: [A, H],
+  navet: [P, A, H],
   oseille: [P],
   panais: [A, H],
   patate: [A],
   'patate douce': [A],
-  'petit pois': [P],
-  poireau: [A, H],
+  'petit pois': [E],
+  poireau: [P, A, H],
   poivron: [E],
-  potimarron: [A],
-  potiron: [A],
+  potimarron: [A, H],
+  potiron: [A, H],
   'pomme de terre': [A],
   radis: [P],
   roquette: [P],
-  salade: [P, E],
+  salade: [E],
   salsifi: [H],
   'tomate': [E],
   'tomate cerise': [E],
@@ -89,38 +94,45 @@ const SEASONS: Record<string, Season[]> = {
   aneth: [E],
   // Fruits
   abricot: [E],
-  ananas: [H],
-  banane: [H],
+  ananas: [P, E, A, H], // toute l'année
+  banane: [P, E, A, H], // toute l'année
   cassis: [E],
   cerise: [E],
   citron: [H],
-  'citron vert': [H],
+  'citron vert': [P, E, A, H], // importé, toute l'année
   clementine: [H],
   coing: [A],
   figue: [E, A],
-  fraise: [P],
+  fraise: [E],
   framboise: [E],
-  grenade: [A],
+  grenade: [H],
   groseille: [E],
   kiwi: [H],
   mandarine: [H],
-  mangue: [P],
+  mangue: [P, E, A, H], // toute l'année
   melon: [E],
   mirabelle: [E],
-  mure: [E],
+  mure: [E, A],
   myrtille: [E],
-  nectarine: [E],
+  nectarine: [E, A],
   noisette: [A],
   noix: [A],
   'noix de coco': [],
   orange: [H],
-  pamplemousse: [H],
+  pamplemousse: [P],
   peche: [E],
-  poire: [A],
-  pomme: [A],
+  poire: [A, H],
+  pomme: [P, A, H],
   prune: [E],
   raisin: [A],
   rhubarbe: [P],
+  // Ajouts d'après le calendrier ADEME
+  carambole: [H],
+  datte: [A, H],
+  'fruit de la passion': [P, E, A, H], // toute l'année
+  kaki: [A, H],
+  oignon: [P, A, H],
+  'reine-claude': [A],
   pasteque: [E],
 };
 
@@ -140,10 +152,21 @@ function singular(word: string): string {
   return word;
 }
 
-function lookup(key: string): Season[] | undefined {
+function lookupKey<T>(table: Record<string, T>, key: string): T | undefined {
   const words = key.split(' ');
   const firstSingular = [singular(words[0]), ...words.slice(1)].join(' ');
-  return SEASONS[key] ?? SEASONS[firstSingular] ?? SEASONS[words.map(singular).join(' ')];
+  return table[key] ?? table[firstSingular] ?? table[words.map(singular).join(' ')];
+}
+
+/**
+ * Cherche un nom d'ingrédient dans une table à clés normalisées (minuscules,
+ * sans accents, singulier) : nom complet d'abord (« pomme de terre »), puis
+ * premier mot (« carottes râpées » → carotte).
+ */
+export function lookupIngredient<T>(table: Record<string, T>, name: string): T | undefined {
+  const n = normalize(name);
+  if (!n) return undefined;
+  return lookupKey(table, n) ?? lookupKey(table, n.split(' ')[0]);
 }
 
 // Produits transformés / secs : disponibles toute l'année, pas d'étiquette.
@@ -151,12 +174,8 @@ const PROCESSED = /\b(poudre|coco|seche?e?s?|grillee?s?|concentre|lyophilisee?|p
 
 /** Saisons principales d'un ingrédient, ou [] s'il n'est pas saisonnier/inconnu. */
 export function getSeasons(name: string): Season[] {
-  const n = normalize(name);
-  if (!n) return [];
-  // 1. Nom complet (« pomme de terre », « tomates cerises »)
-  // 2. Premier mot (« carottes râpées » → carotte)
-  if (PROCESSED.test(n)) return [];
-  const found = lookup(n) ?? lookup(n.split(' ')[0]);
+  if (PROCESSED.test(normalize(name))) return [];
+  const found = lookupIngredient(SEASONS, name);
   if (!found) return [];
   return SEASON_ORDER.filter((s) => found.includes(s));
 }

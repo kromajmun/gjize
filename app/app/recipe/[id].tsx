@@ -61,7 +61,7 @@ import { IconButton } from '../../components/IconButton';
 import { RecipeComments } from '../../components/RecipeComments';
 import { NutritionCard } from '../../components/NutritionCard';
 import { agree } from '../../lib/plural';
-import { formatDuration, highlightStep, ovenTemperatures, totalMinutesOf } from '../../lib/recipes';
+import { airFryerEquivalent, formatDuration, highlightStep, ovenTemperatures, totalMinutesOf } from '../../lib/recipes';
 import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 import { PlanRecipeModal } from '../../components/PlanRecipeModal';
 
@@ -217,6 +217,10 @@ export default function RecipeScreen() {
   const ovenTemps = ovenTemperatures(recipe.steps);
   const servings = servingsChoice ?? recipe.servings ?? 0;
   const factor = recipe.servings && servingsChoice ? servingsChoice / recipe.servings : 1;
+  const airFryer = airFryerEquivalent(ovenTemps, recipe.cook_time_minutes);
+  const airFryerTip = `AirFryer : ${airFryer.temps.join(' → ')} °C${
+    airFryer.minutes ? ` · ≈ ${formatDuration(airFryer.minutes)}` : ''
+  }`;
   const SourceIcon = recipe.source_platform === 'web' ? GlobeIcon : VideoCameraIcon;
 
   return (
@@ -318,12 +322,12 @@ export default function RecipeScreen() {
               {NUTRITIONS.map((o) => {
                 const active = recipe.nutrition === o.value;
                 return (
+                  // Lecture seule : le profil suit le Nutri-Score (A-B, C, D-E).
                   <TagIcon
                     key={o.value}
                     Icon={NUTRITION_ICONS[o.value]}
-                    label={o.label}
+                    label={`${o.label} · Nutri-Score ${o.grades}`}
                     active={active}
-                    onPress={() => tagsMutation.mutate({ nutrition: active ? null : o.value })}
                   />
                 );
               })}
@@ -385,7 +389,12 @@ export default function RecipeScreen() {
                 <Stat Icon={HourglassIcon} label="Repos" value={formatDuration(recipe.rest_time_minutes)} />
               ) : null}
               {ovenTemps.length > 0 ? (
-                <Stat Icon={OvenIcon} label="Four" value={`${ovenTemps.join(' → ')} °C`} />
+                <Stat
+                  Icon={OvenIcon}
+                  label="Four"
+                  value={`${ovenTemps.join(' → ')} °C`}
+                  tooltip={airFryerTip}
+                />
               ) : null}
             </View>
           )}
@@ -496,9 +505,10 @@ function TagIcon({
   Icon: TagIconComponent;
   label: string;
   active: boolean;
-  onPress: () => void;
+  onPress?: () => void; // absent → pastille en lecture seule
 }) {
   const [showTip, setShowTip] = useState(false);
+  const readOnly = !onPress;
   return (
     <View style={[styles.tagIconWrap, showTip && { zIndex: 10 }]}>
       <Pressable
@@ -507,13 +517,14 @@ function TagIcon({
         onHoverOut={() => setShowTip(false)}
         onLongPress={() => setShowTip(true)}
         onPressOut={() => Platform.OS !== 'web' && setShowTip(false)}
-        accessibilityRole="button"
+        accessibilityRole={readOnly ? 'text' : 'button'}
         accessibilityLabel={label}
         accessibilityState={{ selected: active }}
         style={({ pressed }) => [
           styles.tagIcon,
           active && styles.tagIconActive,
-          pressed && { opacity: 0.7, transform: [{ scale: 0.92 }] },
+          readOnly && styles.tagIconReadOnly,
+          !readOnly && pressed && { opacity: 0.7, transform: [{ scale: 0.92 }] },
         ]}
       >
         <Icon color={active ? colors.onAccent : colors.textMuted} size={20} />
@@ -529,9 +540,27 @@ function TagIcon({
   );
 }
 
-function Stat({ Icon, label, value }: { Icon: TagIconComponent; label: string; value: string }) {
+function Stat({
+  Icon,
+  label,
+  value,
+  tooltip,
+}: {
+  Icon: TagIconComponent;
+  label: string;
+  value: string;
+  tooltip?: string; // infobulle au survol (appui long sur mobile)
+}) {
+  const [showTip, setShowTip] = useState(false);
   return (
-    <View style={styles.stat}>
+    <Pressable
+      disabled={!tooltip}
+      onHoverIn={() => tooltip && setShowTip(true)}
+      onHoverOut={() => setShowTip(false)}
+      onPress={() => tooltip && Platform.OS !== 'web' && setShowTip((v) => !v)}
+      accessibilityHint={tooltip}
+      style={[styles.stat, showTip && { zIndex: 10 }, tooltip ? ({ cursor: 'help' } as object) : null]}
+    >
       <View style={styles.statIcon}>
         <Icon color={colors.accent} size={18} />
       </View>
@@ -539,7 +568,12 @@ function Stat({ Icon, label, value }: { Icon: TagIconComponent; label: string; v
         <Text style={styles.statValue}>{value}</Text>
         <Text style={styles.statLabel}>{label}</Text>
       </View>
-    </View>
+      {showTip && tooltip ? (
+        <View style={styles.statTooltip} pointerEvents="none">
+          <Text style={styles.tooltipText}>{tooltip}</Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -905,10 +939,21 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  tagIconReadOnly: { cursor: 'default' } as any,
   tagIconActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   tooltip: {
     position: 'absolute',
     bottom: 46,
+    backgroundColor: colors.text,
+    borderRadius: radii.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+  },
+  statTooltip: {
+    position: 'absolute',
+    bottom: '100%',
+    left: 0,
+    marginBottom: 6,
     backgroundColor: colors.text,
     borderRadius: radii.sm,
     paddingHorizontal: spacing.sm,

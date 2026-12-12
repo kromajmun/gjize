@@ -86,3 +86,13 @@ export function formatDuration(minutes: number): string {
   const m = minutes % 60;
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
 }
+
+/**
+ * Équivalent AirFryer d'une cuisson au four, règle d'usage : −20 °C (plafonné à
+ * 200 °C, le maximum courant) et environ −20 % de temps, en surveillant la fin.
+ */
+export function airFryerEquivalent(ovenTemps: number[], cookMinutes: number | null | undefined) {
+  const temps = ovenTemps.map((t) => Math.min(200, Math.round((t - 20) / 5) * 5));
+  const minutes = cookMinutes ? Math.max(1, Math.round(cookMinutes * 0.8)) : null;
+  return { temps, minutes };
+}

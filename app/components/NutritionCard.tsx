@@ -7,7 +7,7 @@ import { colors, fonts, radii, shadows, spacing } from '../lib/theme';
 const GRADES: NutriScoreGrade[] = ['A', 'B', 'C', 'D', 'E'];
 
 // Couleurs de l'échelle Nutri-Score (vert foncé → rouge orangé).
-const GRADE_COLORS: Record<NutriScoreGrade, string> = {
+export const GRADE_COLORS: Record<NutriScoreGrade, string> = {
   A: '#038141',
   B: '#85BB2F',
   C: '#FECB02',
@@ -102,6 +102,33 @@ function NutriScoreBadge({ grade }: { grade: NutriScoreGrade | null }) {
   );
 }
 
+/**
+ * Version compacte pour les cartes de la liste : les 5 lettres en petit,
+ * celle de la recette agrandie.
+ */
+export function NutriScoreMini({ grade, compact = false }: { grade: NutriScoreGrade; compact?: boolean }) {
+  return (
+    <View style={styles.mini} accessibilityLabel={`Nutri-Score estimé ${grade}`}>
+      {GRADES.map((g) => {
+        const active = g === grade;
+        return (
+          <View
+            key={g}
+            style={[
+              compact ? styles.miniLetterCompact : styles.miniLetter,
+              { backgroundColor: GRADE_COLORS[g] },
+              !active && { opacity: 0.4 },
+              active && (compact ? styles.miniLetterActiveCompact : styles.miniLetterActive),
+            ]}
+          >
+            {active && <Text style={[styles.miniText, compact && styles.miniTextCompact]}>{g}</Text>}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function Figure({ value, unit, label }: { value: string; unit: string; label: string }) {
   return (
     <View style={styles.figure}>
@@ -183,6 +210,22 @@ const styles = StyleSheet.create({
   letterActive: { width: 34, height: 40, borderRadius: 10, borderWidth: 2, borderColor: colors.surface },
   letterText: { fontFamily: fonts.bold, fontSize: 13, color: '#FFFFFF' },
   letterTextActive: { fontSize: 20 },
+  mini: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: colors.surface,
+    borderRadius: radii.pill,
+    paddingHorizontal: 5,
+    paddingVertical: 4,
+    ...shadows.soft,
+  },
+  miniLetter: { width: 9, height: 14, borderRadius: 3 },
+  miniLetterCompact: { width: 7, height: 12, borderRadius: 3 },
+  miniLetterActive: { width: 22, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  miniLetterActiveCompact: { width: 19, height: 21, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  miniText: { fontFamily: fonts.bold, fontSize: 14, color: '#FFFFFF' },
+  miniTextCompact: { fontSize: 12 },
   figure: {
     backgroundColor: colors.surface,
     borderRadius: radii.md,
