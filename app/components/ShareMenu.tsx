@@ -8,6 +8,13 @@ import { colors, fonts, radii, spacing } from '../lib/theme';
 const MENU_WIDTH = 248;
 
 /**
+ * Conversation Messenger où l'on partage les recettes (ouverte directement
+ * sur ordinateur). Messenger ne permet pas d'y pré-remplir un message : le
+ * lien est copié, il reste à le coller.
+ */
+const MESSENGER_THREAD_URL = 'https://www.messenger.com/e2ee/t/7521153537935708';
+
+/**
  * Lien partageable vers la fiche. Sur le web, l'origine courante (l'app web est
  * servie en SPA, la route /recipe/:id s'ouvre directement). Sur mobile,
  * EXPO_PUBLIC_WEB_URL si renseignée, sinon le lien profond gjize://.
@@ -94,13 +101,15 @@ export function ShareMenu({
 
   const shareOnMessenger = async () => {
     close();
+    // Message prêt à coller (Messenger ne sait pas pré-remplir le texte).
+    const message = `🍳 ${recipeTitle}, on se le fait ? ${url}`;
     const deepLink = `fb-messenger://share/?link=${encodeURIComponent(url)}`;
     if (Platform.OS !== 'web') {
       try {
         await Linking.openURL(deepLink);
       } catch {
         // Messenger absent : on retombe sur la feuille de partage système.
-        Share.share({ message: url, url, title: recipeTitle }).catch(() => {});
+        Share.share({ message, title: recipeTitle }).catch(() => {});
       }
       return;
     }
@@ -109,10 +118,10 @@ export function ShareMenu({
       return;
     }
     // Ordinateur : Messenger n'a pas de lien de partage sans app Facebook
-    // déclarée, donc on copie le lien et on ouvre Messenger dans un onglet.
-    const copied = await copyToClipboard(url);
-    window.open('https://www.messenger.com/', '_blank', 'noopener');
-    onFeedback(copied ? 'Lien copié : colle-le dans ta conversation Messenger' : url);
+    // déclarée, donc on copie le message et on ouvre la conversation dans un onglet.
+    const copied = await copyToClipboard(message);
+    window.open(MESSENGER_THREAD_URL, '_blank', 'noopener');
+    onFeedback(copied ? 'Message copié : colle-le dans la conversation' : message);
   };
 
   return (
@@ -134,7 +143,7 @@ export function ShareMenu({
             <View style={styles.separator} />
             <MenuItem
               icon={<MessengerIcon color={colors.accent} />}
-              label="Partager sur Messenger"
+              label="Partager à Gros chat / Catou"
               onPress={shareOnMessenger}
             />
           </View>

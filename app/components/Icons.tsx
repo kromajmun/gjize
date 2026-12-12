@@ -176,6 +176,23 @@ export function MinusIcon({ size = 20, color, strokeWidth = 2.4 }: IconProps) {
   );
 }
 
+export function PencilIcon({ size = 16, color, strokeWidth = 2.1 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16v4Z" />
+      <Path d="m13.5 6.5 4 4" />
+    </Svg>
+  );
+}
+
+export function ChevronDownIcon({ size = 14, color, strokeWidth = 2.4 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="m6 9 6 6 6-6" />
+    </Svg>
+  );
+}
+
 export function ClockIcon({ size = 16, color, strokeWidth = 2.2 }: IconProps) {
   return (
     <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
@@ -280,12 +297,12 @@ const lineSvg = (size: number, color: string, strokeWidth: number) => ({
 const NoBar = () => <Path d="M4 20L20 4" />;
 
 export function SpringIcon({ size = 20, color, strokeWidth = 1.9 }: IconProps) {
-  // Fleur à cinq pétales
+  // Tulipe
   return (
     <Svg {...lineSvg(size, color, strokeWidth)}>
-      <Circle cx={12} cy={10} r={2} />
-      <Path d="M12 8c-2-3 0-5.5 0-5.5s2 2.5 0 5.5M13.9 9.4c1.6-3.2 4.8-2.7 4.8-2.7s-.4 3.2-3.9 3.6M13.2 11.7c3.4 1 3.3 4.2 3.3 4.2s-3.1.4-4.3-2.9M10.8 11.7c-3.4 1-3.3 4.2-3.3 4.2s3.1.4 4.3-2.9M10.1 9.4C8.5 6.2 5.3 6.7 5.3 6.7s.4 3.2 3.9 3.6" />
-      <Path d="M12 15v6.5M12 19c1.5-1.8 3.5-2 3.5-2" />
+      <Path d="M7 4.5l2.6 2.2L12 3.5l2.4 3.2L17 4.5V9a5 5 0 0 1-10 0V4.5Z" />
+      <Path d="M12 14v7" />
+      <Path d="M12 20c-.4-2.4-2-3.9-4.6-4.2.3 2.5 2 4 4.6 4.2ZM12 18.5c.5-1.8 1.8-2.9 3.8-3.1-.3 1.9-1.6 3-3.8 3.1Z" />
     </Svg>
   );
 }
@@ -415,12 +432,16 @@ export function GlobeIcon({ size = 20, color, strokeWidth = 2 }: IconProps) {
 }
 
 /** Fouet : temps de préparation. */
-export function WhiskIcon({ size = 18, color, strokeWidth = 2 }: IconProps) {
+export function WhiskIcon({ size = 18, color, strokeWidth = 1.8 }: IconProps) {
+  // Fouet : boucles en ballon et manche, légèrement incliné.
   return (
     <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M14 10l6.5 10.5" />
-      <Path d="M14 10C9.5 12 5 9.5 4.5 5.5 4.2 3.2 6.3 2.4 8.5 3.5 11.8 5.2 14 10 14 10z" />
-      <Path d="M14 10C11 8.5 8.3 5.8 8.5 3.5M14 10c-3.6.6-7.3-1.4-9.5-4.5" />
+      <G transform="rotate(30 12 12)" fill="none">
+        <Path d="M12 14C5.6 10.5 5.6 2 12 2s6.4 8.5 0 12Z" />
+        <Path d="M12 14C8.9 10.8 8.9 5 12 2M12 14c3.1-3.2 3.1-9 0-12" />
+        <Path d="M10.8 16.5h2.4v4.3a1.2 1.2 0 0 1-2.4 0v-4.3Z" />
+        <Path d="M12 14v2.5" />
+      </G>
     </Svg>
   );
 }

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api, RecipeComment } from '../lib/api';
+import { ChefCatPeek, CHEF_CAT_RATIO } from './ChefCatPeek';
 import { TrashIcon } from './Icons';
 import { colors, focusRing, fonts, radii, spacing, shadows } from '../lib/theme';
 import { useFocus } from '../lib/useFocus';
@@ -84,23 +85,25 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
             <Text style={styles.commentBody}>{c.body}</Text>
           </View>
         ))
-      ) : (
-        <Text style={styles.empty}>
-          Pas encore de commentaire. Note ici tes ajustements : cuisson, dosages, idées pour la prochaine fois…
-        </Text>
-      )}
+      ) : null}
 
-      <TextInput
-        value={draft}
-        onChangeText={setDraft}
-        placeholder="Ajouter un commentaire…"
-        placeholderTextColor={colors.textMuted}
-        multiline
-        maxLength={MAX_LENGTH}
-        {...focusProps}
-        style={[styles.input, focusRing.none, focused && focusRing.bordered]}
-        editable={!addMutation.isPending}
-      />
+      {/* Chat cuisinier posé sur le champ : ses pattes recouvrent le bord. */}
+      <View style={[styles.inputWrap, !comments?.length && styles.inputWrapAlone]}>
+        <View style={styles.cat} pointerEvents="none">
+          <ChefCatPeek width={CAT_WIDTH} />
+        </View>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Ajouter un commentaire…"
+          placeholderTextColor={colors.textMuted}
+          multiline
+          maxLength={MAX_LENGTH}
+          {...focusProps}
+          style={[styles.input, focusRing.none, focused && focusRing.bordered]}
+          editable={!addMutation.isPending}
+        />
+      </View>
       {addMutation.error && <Text style={styles.error}>{(addMutation.error as Error).message}</Text>}
       <Pressable
         onPress={submit}
@@ -117,8 +120,20 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
   );
 }
 
+const CAT_WIDTH = 80;
+const CAT_HEIGHT = CAT_WIDTH * CHEF_CAT_RATIO;
+const PAW_OVERLAP = 9; // pixels dont les pattes descendent sur le champ
+// Hauteur du titre « Commentaires » et de son écart, au-dessus de ce bloc.
+const SECTION_TITLE_SPACE = 44;
+
 const styles = StyleSheet.create({
   container: { gap: spacing.sm },
+  // Place au-dessus du champ pour la tête du chat.
+  inputWrap: { position: 'relative', marginTop: CAT_HEIGHT - PAW_OVERLAP },
+  // Sans commentaire, le champ suit directement le titre de section : la tête
+  // du chat remonte à droite du titre au lieu de laisser un trou.
+  inputWrapAlone: { marginTop: Math.max(spacing.sm, CAT_HEIGHT - PAW_OVERLAP - SECTION_TITLE_SPACE) },
+  cat: { position: 'absolute', right: spacing.xl, top: -(CAT_HEIGHT - PAW_OVERLAP), zIndex: 1 },
   comment: {
     backgroundColor: colors.surface,
     borderRadius: radii.md,
@@ -136,7 +151,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   commentBody: { fontFamily: fonts.regular, fontSize: 15, color: colors.text, lineHeight: 22 },
-  empty: { fontFamily: fonts.regular, fontSize: 14, color: colors.textMuted, fontStyle: 'italic', lineHeight: 20 },
   error: { fontFamily: fonts.regular, fontSize: 13, color: colors.danger },
   input: {
     backgroundColor: colors.surface,
@@ -151,7 +165,6 @@ const styles = StyleSheet.create({
     minHeight: 80,
     textAlignVertical: 'top',
     lineHeight: 20,
-    marginTop: spacing.xs,
   },
   submit: {
     alignSelf: 'flex-end',

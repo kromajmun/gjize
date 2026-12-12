@@ -1,9 +1,8 @@
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   Platform,
@@ -20,34 +19,30 @@ import {
   DIETS,
   Ingredient,
   MealType,
-  Nutrition,
-  NUTRITIONS,
   Recipe,
   RecipeIngredientLink,
   RecipePatch,
-  RECIPE_STATUSES,
   RecipeStatus,
   Season,
   SEASONS,
 } from '../../lib/api';
 import {
   AutumnIcon,
-  BalancedIcon,
   CalendarIcon,
   CheckIcon,
   ClockIcon,
   FlameIcon,
   GlobeIcon,
   MinusIcon,
+  PencilIcon,
+  TrashIcon,
   PeopleIcon,
   PlusIcon,
   VideoCameraIcon,
   WhiskIcon,
   GlutenFreeIcon,
-  HealthyIcon,
   HeartIcon,
   HourglassIcon,
-  IndulgentIcon,
   LactoseFreeIcon,
   OvenIcon,
   SpringIcon,
@@ -56,6 +51,8 @@ import {
   VegetarianIcon,
   WinterIcon,
 } from '../../components/Icons';
+import { DeleteRecipeModal } from '../../components/DeleteRecipeModal';
+import { StatusSelect } from '../../components/StatusSelect';
 import { ShareMenu } from '../../components/ShareMenu';
 import { IconButton } from '../../components/IconButton';
 import { RecipeComments } from '../../components/RecipeComments';
@@ -86,11 +83,6 @@ const DIET_ICONS: Record<Diet, TagIconComponent> = {
   sans_gluten: GlutenFreeIcon,
   sans_lactose: LactoseFreeIcon,
 };
-const NUTRITION_ICONS: Record<Nutrition, TagIconComponent> = {
-  healthy: HealthyIcon,
-  equilibre: BalancedIcon,
-  gourmand: IndulgentIcon,
-};
 
 export default function RecipeScreen() {
   const params = useLocalSearchParams<{
@@ -110,6 +102,7 @@ export default function RecipeScreen() {
   // Portions choisies pour adapter les quantités ; null = celles de la recette.
   const [servingsChoice, setServingsChoice] = useState<number | null>(null);
   const [tagsInline, setTagsInline] = useState(true);
+  const [editingTags, setEditingTags] = useState(false);
 
   useEffect(() => {
     if (!toast) return;
@@ -181,16 +174,7 @@ export default function RecipeScreen() {
     },
   });
 
-  const confirmDelete = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm('Supprimer cette recette ?')) deleteMutation.mutate();
-      return;
-    }
-    Alert.alert('Supprimer', 'Supprimer cette recette ?', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: () => deleteMutation.mutate() },
-    ]);
-  };
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -228,11 +212,20 @@ export default function RecipeScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={confirmDelete} hitSlop={12} style={({ pressed }) => pressed && { opacity: 0.6 }}>
-              <Text style={styles.deleteHeader}>Supprimer</Text>
-            </Pressable>
+            <DeleteHeaderButton onPress={() => setDeleteOpen(true)} />
           ),
         }}
+      />
+      <DeleteRecipeModal
+        visible={deleteOpen}
+        recipeTitle={recipe.title}
+        pending={deleteMutation.isPending}
+        error={deleteMutation.error ? (deleteMutation.error as Error).message : null}
+        onCancel={() => {
+          setDeleteOpen(false);
+          deleteMutation.reset();
+        }}
+        onConfirm={() => deleteMutation.mutate()}
       />
       <ScrollView contentContainerStyle={styles.content}>
         {recipe.thumbnail_url && (
@@ -248,8 +241,21 @@ export default function RecipeScreen() {
             />
           )}
           <View style={styles.topRow}>
-            <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>
+            <View style={styles.topLeft}>
+              <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>
+              <StatusSelect
+                value={recipe.status}
+                onChange={(status) => statusMutation.mutate(status)}
+                disabled={statusMutation.isPending}
+              />
+            </View>
             <View style={styles.titleActions}>
+              <IconButton
+                label="Planifier la recette"
+                tooltip="Planifier la recette"
+                onPress={() => setPlanOpen(true)}
+                icon={() => <CalendarIcon color={colors.accent} size={20} />}
+              />
               <IconButton
                 label={recipe.source_platform === 'web' ? 'Voir la page source' : 'Voir la vidéo source'}
                 tooltip="Voir la source"
@@ -270,107 +276,83 @@ export default function RecipeScreen() {
           </View>
           <Text style={styles.title}>{recipe.title}</Text>
 
-          {/* Séparateurs seulement si les 3 groupes tiennent sur une ligne :
-              sinon un trait se retrouverait en bout de ligne. */}
-          <View
-            style={styles.tagIcons}
-            onLayout={(e) => setTagsInline(e.nativeEvent.layout.width >= TAGS_INLINE_WIDTH)}
-          >
-            <View style={styles.tagGroup}>
-              {SEASONS.map((o) => {
-                const active = recipe.seasons?.includes(o.value) ?? false;
-                return (
-                  <TagIcon
-                    key={o.value}
-                    Icon={SEASON_ICONS[o.value]}
-                    label={o.label}
-                    active={active}
-                    onPress={() =>
-                      tagsMutation.mutate({
-                        seasons: active
-                          ? (recipe.seasons ?? []).filter((x) => x !== o.value)
-                          : [...(recipe.seasons ?? []), o.value],
-                      })
-                    }
-                  />
-                );
-              })}
-            </View>
-            {tagsInline ? <View style={styles.tagDivider} /> : null}
-            <View style={styles.tagGroup}>
-              {DIETS.map((o) => {
-                const active = recipe.diets?.includes(o.value) ?? false;
-                return (
-                  <TagIcon
-                    key={o.value}
-                    Icon={DIET_ICONS[o.value]}
-                    label={o.label}
-                    active={active}
-                    onPress={() =>
-                      tagsMutation.mutate({
-                        diets: active
-                          ? (recipe.diets ?? []).filter((d) => d !== o.value)
-                          : [...(recipe.diets ?? []), o.value],
-                      })
-                    }
-                  />
-                );
-              })}
-            </View>
-            {tagsInline ? <View style={styles.tagDivider} /> : null}
-            <View style={styles.tagGroup}>
-              {NUTRITIONS.map((o) => {
-                const active = recipe.nutrition === o.value;
-                return (
-                  // Lecture seule : le profil suit le Nutri-Score (A-B, C, D-E).
-                  <TagIcon
-                    key={o.value}
-                    Icon={NUTRITION_ICONS[o.value]}
-                    label={`${o.label} · Nutri-Score ${o.grades}`}
-                    active={active}
-                  />
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={styles.statusRow}>
-            {/* Sélecteur segmenté : une seule valeur possible, toutes visibles, un seul tap. */}
-            <View style={styles.segmented} accessibilityRole="radiogroup" accessibilityLabel="Statut">
-              {RECIPE_STATUSES.filter((opt) => !opt.auto || opt.value === recipe.status).map((opt) => {
-                const active = opt.value === recipe.status;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    onPress={() => statusMutation.mutate(opt.value)}
-                    disabled={active || opt.auto || statusMutation.isPending}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active }}
-                    style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                      styles.segment,
-                      hovered && !active && styles.segmentHovered,
-                      active && { backgroundColor: opt.color },
-                      pressed && { opacity: 0.7 },
-                    ]}
-                  >
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{opt.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Pressable
-              onPress={() => setPlanOpen(true)}
-              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                styles.planButton,
-                hovered && styles.planButtonHovered,
-                pressed && { opacity: 0.85 },
-              ]}
+          {/* Seules les catégories actives sont affichées ; le stylo ouvre l'édition
+              (toutes les icônes, cliquables). Pas de profil healthy / gourmand ici :
+              il doublonnerait le Nutri-Score de la section Nutrition. */}
+          {editingTags ? (
+            // Séparateurs seulement si les 3 groupes tiennent sur une ligne :
+            // sinon un trait se retrouverait en bout de ligne.
+            <View
+              style={styles.tagIcons}
+              onLayout={(e) => setTagsInline(e.nativeEvent.layout.width >= TAGS_INLINE_WIDTH)}
             >
-              <CalendarIcon color={colors.onAccent} size={16} />
-              <Text style={styles.planButtonText}>Planifier</Text>
-            </Pressable>
-          </View>
+              <View style={styles.tagGroup}>
+                {SEASONS.map((o) => {
+                  const active = recipe.seasons?.includes(o.value) ?? false;
+                  return (
+                    <TagIcon
+                      key={o.value}
+                      Icon={SEASON_ICONS[o.value]}
+                      label={o.label}
+                      active={active}
+                      onPress={() =>
+                        tagsMutation.mutate({
+                          seasons: active
+                            ? (recipe.seasons ?? []).filter((x) => x !== o.value)
+                            : [...(recipe.seasons ?? []), o.value],
+                        })
+                      }
+                    />
+                  );
+                })}
+              </View>
+              {tagsInline ? <View style={styles.tagDivider} /> : null}
+              <View style={styles.tagGroup}>
+                {DIETS.map((o) => {
+                  const active = recipe.diets?.includes(o.value) ?? false;
+                  return (
+                    <TagIcon
+                      key={o.value}
+                      Icon={DIET_ICONS[o.value]}
+                      label={o.label}
+                      active={active}
+                      onPress={() =>
+                        tagsMutation.mutate({
+                          diets: active
+                            ? (recipe.diets ?? []).filter((d) => d !== o.value)
+                            : [...(recipe.diets ?? []), o.value],
+                        })
+                      }
+                    />
+                  );
+                })}
+              </View>
+              <TagEditButton editing onPress={() => setEditingTags(false)} />
+            </View>
+          ) : (
+            <View style={styles.tagIcons}>
+              {[
+                SEASONS.filter((o) => recipe.seasons?.includes(o.value)).map((o) => (
+                  <TagIcon key={o.value} Icon={SEASON_ICONS[o.value]} label={o.label} active />
+                )),
+                DIETS.filter((o) => recipe.diets?.includes(o.value)).map((o) => (
+                  <TagIcon key={o.value} Icon={DIET_ICONS[o.value]} label={o.label} active />
+                )),
+              ]
+                .filter((group) => group.length > 0)
+                .map((group, i) => (
+                  <Fragment key={i}>
+                    {i > 0 ? <View style={styles.tagDivider} /> : null}
+                    <View style={styles.tagGroup}>{group}</View>
+                  </Fragment>
+                ))}
+              <TagEditButton
+                editing={false}
+                empty={!recipe.seasons?.length && !recipe.diets?.length}
+                onPress={() => setEditingTags(true)}
+              />
+            </View>
+          )}
 
           {(totalMinutes || ovenTemps.length > 0) && (
             <View style={styles.statsRow}>
@@ -527,9 +509,81 @@ function TagIcon({
           !readOnly && pressed && { opacity: 0.7, transform: [{ scale: 0.92 }] },
         ]}
       >
-        <Icon color={active ? colors.onAccent : colors.textMuted} size={20} />
+        <Icon color={active ? colors.onAccent : colors.textMuted} size={16} />
       </Pressable>
       {showTip && (
+        <View style={styles.tooltip} pointerEvents="none">
+          <Text style={styles.tooltipText} numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Bouton poubelle de l'en-tête, avec l'infobulle « Supprimer » au survol. */
+function DeleteHeaderButton({ onPress }: { onPress: () => void }) {
+  const [showTip, setShowTip] = useState(false);
+  return (
+    <View style={styles.deleteHeaderWrap}>
+      <Pressable
+        onPress={onPress}
+        onHoverIn={() => setShowTip(true)}
+        onHoverOut={() => setShowTip(false)}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Supprimer la recette"
+        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+          styles.deleteHeader,
+          hovered && styles.deleteHeaderHovered,
+          pressed && { opacity: 0.7 },
+        ]}
+      >
+        <TrashIcon color={colors.danger} size={18} />
+      </Pressable>
+      {showTip && (
+        <View style={styles.deleteTooltip} pointerEvents="none">
+          <Text style={styles.tooltipText}>Supprimer</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Stylo pour ouvrir l'édition des catégories, coche pour la fermer. */
+function TagEditButton({ editing, empty, onPress }: { editing: boolean; empty?: boolean; onPress: () => void }) {
+  const [showTip, setShowTip] = useState(false);
+  const label = editing ? 'Terminer' : 'Modifier les catégories';
+  return (
+    <View style={[styles.tagIconWrap, showTip && { zIndex: 10 }]}>
+      <Pressable
+        onPress={onPress}
+        onHoverIn={() => setShowTip(true)}
+        onHoverOut={() => setShowTip(false)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={(state) => {
+          const hovered = (state as { hovered?: boolean }).hovered;
+          return [
+            styles.tagEdit,
+            empty && !editing && styles.tagEditWide,
+            editing && styles.tagEditDone,
+            hovered && !editing && styles.tagEditHovered,
+            state.pressed && { opacity: 0.7 },
+          ];
+        }}
+      >
+        {editing ? (
+          <CheckIcon color={colors.onAccent} size={16} />
+        ) : (
+          <>
+            <PencilIcon color={colors.accent} size={16} />
+            {empty ? <Text style={styles.tagEditText}>Ajouter des catégories</Text> : null}
+          </>
+        )}
+      </Pressable>
+      {showTip && !(empty && !editing) && (
         <View style={styles.tooltip} pointerEvents="none">
           <Text style={styles.tooltipText} numberOfLines={1}>
             {label}
@@ -613,8 +667,8 @@ function Checkbox({ checked, onToggle, label }: { checked: boolean; onToggle: ()
 }
 
 const SERVINGS_MAX = 50;
-/** Largeur des 11 icônes (40 px, 6 px d'écart) + 2 séparateurs et leurs marges. */
-const TAGS_INLINE_WIDTH = 11 * 40 + 8 * 6 + 4 * 20 + 2;
+/** Largeur des 8 icônes (32 px, 5 px d'écart) + le séparateur, le bouton et leurs marges. */
+const TAGS_INLINE_WIDTH = 8 * 32 + 6 * 5 + 3 * 14 + 1 + 28;
 
 /** Sélecteur − N portions + : change le nombre de portions, les quantités suivent. */
 function ServingsStepper({ value, base, onChange }: { value: number; base: number; onChange: (n: number) => void }) {
@@ -808,20 +862,6 @@ function FidelityBanner({
 }
 
 const styles = StyleSheet.create({
-  planButton: {
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'center',
-    backgroundColor: colors.accent,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 9,
-    ...shadows.button,
-    transitionDuration: '150ms',
-    transitionProperty: 'transform, box-shadow',
-  } as object,
-  planButtonHovered: { transform: [{ translateY: -2 }], boxShadow: `0px 6px 0px ${colors.text}` },
-  planButtonText: { color: colors.onAccent, fontSize: 14, fontFamily: fonts.bold },
   container: { flex: 1, backgroundColor: colors.bg },
   center: {
     flex: 1,
@@ -871,26 +911,7 @@ const styles = StyleSheet.create({
   // zIndex : les infobulles des boutons doivent passer au-dessus du titre.
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, zIndex: 5 },
   titleActions: { flexDirection: 'row', gap: spacing.sm },
-  statusRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  segmented: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    padding: 3,
-    gap: 2,
-  },
-  segment: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radii.pill },
-  segmentHovered: { backgroundColor: colors.accentMuted },
-  segmentText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.textMuted },
-  segmentTextActive: { color: colors.onAccent },
+  topLeft: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, flexShrink: 1 },
   statsRow: {
     flexDirection: 'row',
     gap: spacing.md,
@@ -925,25 +946,42 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   // zIndex : les infobulles des icônes passent au-dessus des statuts.
-  tagIcons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 20, rowGap: spacing.sm, zIndex: 4 },
+  tagIcons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: spacing.sm, zIndex: 4 },
   tagDivider: { width: 1, alignSelf: 'stretch', marginVertical: 6, backgroundColor: colors.border },
-  tagGroup: { flexDirection: 'row', gap: 6 },
+  tagGroup: { flexDirection: 'row', gap: 5 },
   tagIconWrap: { position: 'relative', alignItems: 'center' },
   tagIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  tagEdit: {
+    height: 28,
+    minWidth: 28,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 6,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+    transitionDuration: '150ms',
+  } as object,
+  tagEditWide: { paddingHorizontal: spacing.md },
+  tagEditHovered: { borderColor: colors.accent, backgroundColor: colors.accentMuted },
+  tagEditDone: { backgroundColor: colors.accent, borderColor: colors.accent, borderStyle: 'solid', width: 28 },
+  tagEditText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.accent },
   tagIconReadOnly: { cursor: 'default' } as any,
   tagIconActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   tooltip: {
     position: 'absolute',
-    bottom: 46,
+    bottom: 38,
     backgroundColor: colors.text,
     borderRadius: radii.sm,
     paddingHorizontal: spacing.sm,
@@ -1044,7 +1082,27 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   toastText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: 14, textAlign: 'center' },
-  deleteHeader: { color: colors.danger, fontSize: 15, fontFamily: fonts.medium, marginRight: 12 },
+  deleteHeader: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.dangerMuted,
+    transitionDuration: '150ms',
+  } as object,
+  deleteHeaderHovered: { backgroundColor: '#F7CCC7' },
+  deleteHeaderWrap: { position: 'relative', marginRight: 12 },
+  // Sous le bouton (il est en haut de l'écran), aligné à droite.
+  deleteTooltip: {
+    position: 'absolute',
+    top: 42,
+    right: 0,
+    backgroundColor: colors.text,
+    borderRadius: radii.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+  },
   fidelity: {
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
