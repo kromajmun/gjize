@@ -489,7 +489,7 @@ export default function RecipeScreen() {
             )}
           </Section>
 
-          <Section title="Commentaires">
+          <Section title="Notes perso">
             <RecipeComments recipeId={recipe.id} />
           </Section>
         </View>

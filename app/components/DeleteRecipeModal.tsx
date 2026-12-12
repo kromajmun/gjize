@@ -27,7 +27,7 @@ export function DeleteRecipeModal({
           <Image source={catTrash} style={styles.illustration} resizeMode="contain" accessibilityIgnoresInvertColors />
           <Text style={styles.title}>Supprimer cette recette ?</Text>
           <Text style={styles.body}>
-            « {recipeTitle} » partira à la poubelle, avec ses commentaires. On ne pourra pas la récupérer.
+            « {recipeTitle} » partira à la poubelle, avec ses notes perso. On ne pourra pas la récupérer.
           </Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={styles.actions}>

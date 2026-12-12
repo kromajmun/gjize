@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api, RecipeComment } from '../lib/api';
-import { ChefCatPeek, CHEF_CAT_RATIO } from './ChefCatPeek';
 import { TrashIcon } from './Icons';
 import { colors, focusRing, fonts, radii, spacing, shadows } from '../lib/theme';
 import { useFocus } from '../lib/useFocus';
@@ -47,10 +46,10 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
 
   const confirmDelete = (comment: RecipeComment) => {
     if (Platform.OS === 'web') {
-      if (window.confirm('Supprimer ce commentaire ?')) deleteMutation.mutate(comment.id);
+      if (window.confirm('Supprimer cette note ?')) deleteMutation.mutate(comment.id);
       return;
     }
-    Alert.alert('Supprimer', 'Supprimer ce commentaire ?', [
+    Alert.alert('Supprimer', 'Supprimer cette note ?', [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Supprimer', style: 'destructive', onPress: () => deleteMutation.mutate(comment.id) },
     ]);
@@ -66,7 +65,7 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
       {isLoading ? (
         <ActivityIndicator color={colors.accent} style={{ alignSelf: 'flex-start' }} />
       ) : error ? (
-        <Text style={styles.error}>Impossible de charger les commentaires : {(error as Error).message}</Text>
+        <Text style={styles.error}>Impossible de charger les notes : {(error as Error).message}</Text>
       ) : comments && comments.length > 0 ? (
         comments.map((c) => (
           <View key={c.id} style={styles.comment}>
@@ -76,7 +75,7 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
                 onPress={() => confirmDelete(c)}
                 hitSlop={10}
                 accessibilityRole="button"
-                accessibilityLabel="Supprimer le commentaire"
+                accessibilityLabel="Supprimer la note"
                 style={({ pressed }) => pressed && { opacity: 0.5 }}
               >
                 <TrashIcon color={colors.textMuted} />
@@ -87,15 +86,12 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
         ))
       ) : null}
 
-      {/* Chat cuisinier posé sur le champ : ses pattes recouvrent le bord. */}
+      {/* Chat noir accoudé au champ, qui lorgne les sushis posés dedans. */}
       <View style={[styles.inputWrap, !comments?.length && styles.inputWrapAlone]}>
-        <View style={styles.cat} pointerEvents="none">
-          <ChefCatPeek width={CAT_WIDTH} />
-        </View>
         <TextInput
           value={draft}
           onChangeText={setDraft}
-          placeholder="Ajouter un commentaire…"
+          placeholder="Ajouter une note…"
           placeholderTextColor={colors.textMuted}
           multiline
           maxLength={MAX_LENGTH}
@@ -103,6 +99,8 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
           style={[styles.input, focusRing.none, focused && focusRing.bordered]}
           editable={!addMutation.isPending}
         />
+        <Image source={SUSHI_IMAGE} style={styles.sushi} accessibilityElementsHidden />
+        <Image source={CAT_IMAGE} style={styles.cat} accessibilityElementsHidden />
       </View>
       {addMutation.error && <Text style={styles.error}>{(addMutation.error as Error).message}</Text>}
       <Pressable
@@ -120,10 +118,16 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
   );
 }
 
-const CAT_WIDTH = 80;
-const CAT_HEIGHT = CAT_WIDTH * CHEF_CAT_RATIO;
-const PAW_OVERLAP = 9; // pixels dont les pattes descendent sur le champ
-// Hauteur du titre « Commentaires » et de son écart, au-dessus de ce bloc.
+const CAT_IMAGE = require('../assets/images/cat-sushi.png');
+const SUSHI_IMAGE = require('../assets/images/sushi-plate.png');
+const CAT_WIDTH = 140;
+const CAT_HEIGHT = Math.round((CAT_WIDTH * 460) / 552);
+const PAW_OVERLAP = 34; // pixels dont les pattes descendent sur le champ
+const SUSHI_WIDTH = 96;
+const SUSHI_HEIGHT = Math.round((SUSHI_WIDTH * 277) / 438);
+const SUSHI_RIGHT = 52;
+const SUSHI_TOP = PAW_OVERLAP + 2;
+// Hauteur du titre « Notes perso » et de son écart, au-dessus de ce bloc.
 const SECTION_TITLE_SPACE = 44;
 
 const styles = StyleSheet.create({
@@ -133,7 +137,9 @@ const styles = StyleSheet.create({
   // Sans commentaire, le champ suit directement le titre de section : la tête
   // du chat remonte à droite du titre au lieu de laisser un trou.
   inputWrapAlone: { marginTop: Math.max(spacing.sm, CAT_HEIGHT - PAW_OVERLAP - SECTION_TITLE_SPACE) },
-  cat: { position: 'absolute', right: spacing.xl, top: -(CAT_HEIGHT - PAW_OVERLAP), zIndex: 1 },
+  // Le corps du chat est coupé net (bord de l'affiche) : on l'aligne sur le bord droit du champ.
+  cat: { position: 'absolute', pointerEvents: 'none', right: 0, top: -(CAT_HEIGHT - PAW_OVERLAP), width: CAT_WIDTH, height: CAT_HEIGHT },
+  sushi: { position: 'absolute', pointerEvents: 'none', right: SUSHI_RIGHT, top: SUSHI_TOP, width: SUSHI_WIDTH, height: SUSHI_HEIGHT },
   comment: {
     backgroundColor: colors.surface,
     borderRadius: radii.md,
@@ -158,11 +164,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radii.md,
     paddingHorizontal: spacing.lg,
+    // Le texte s'arrête avant l'assiette de sushis.
+    paddingRight: SUSHI_RIGHT + SUSHI_WIDTH + spacing.md,
     paddingVertical: spacing.md,
     fontFamily: fonts.regular,
     fontSize: 15,
     color: colors.text,
-    minHeight: 80,
+    minHeight: SUSHI_TOP + SUSHI_HEIGHT + spacing.md,
     textAlignVertical: 'top',
     lineHeight: 20,
   },
