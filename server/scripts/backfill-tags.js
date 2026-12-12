@@ -10,7 +10,8 @@
 //   node scripts/backfill-tags.js --dry-run  → affiche sans écrire en base
 
 import 'dotenv/config';
-import Anthropic from '@anthropic-ai/sdk';
+import { createMessage } from '../src/lib/claude.js';
+import { confirmRun, printCostSummary } from './lib/confirm.js';
 import { getSupabase } from '../src/db/supabase.js';
 import { config } from '../src/config.js';
 import { TAGS_PROMPT, TAGS_SCHEMA_PROPERTIES, sanitizeTags } from '../src/pipeline/tags.js';
@@ -24,7 +25,6 @@ if (!supabase) {
   console.error('Supabase non configuré.');
   process.exit(1);
 }
-const anthropic = new Anthropic({ apiKey: config.anthropicApiKey });
 
 let query = supabase.from('recipes').select('id, title, meal_type, ingredients, steps');
 if (!ALL) query = query.is('nutrition', null);
@@ -59,7 +59,7 @@ async function classify(recipe) {
     .map((i) => [i.quantity, i.unit, i.name].filter((x) => x !== null && x !== undefined && x !== '').join(' '))
     .join('\n- ');
   const steps = (recipe.steps ?? []).map((s, i) => `${i + 1}. ${s}`).join('\n');
-  const response = await anthropic.messages.create({
+  const response = await createMessage('tags', {
     model: config.anthropicModel,
     max_tokens: 1024,
     system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
@@ -99,5 +99,7 @@ async function worker() {
     }
   }
 }
+await confirmRun({ count: recipes.length, perItemUsd: 0.014, model: config.anthropicModel });
 await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 console.log(`\nTerminé : ${done} classée(s), ${failed} échec(s).`);
+printCostSummary();

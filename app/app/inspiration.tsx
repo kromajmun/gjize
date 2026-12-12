@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, Recipe, RecipeSummary } from '../lib/api';
-import { shuffle, totalMinutesOf } from '../lib/recipes';
+import { formatDuration, shuffle, totalMinutesOf } from '../lib/recipes';
 import { ClockIcon, HeartIcon, PotIcon } from '../components/Icons';
 import { colors, fonts, radii, shadows, spacing } from '../lib/theme';
 import { SEASON_LABELS } from '../lib/seasons';
@@ -249,7 +249,7 @@ function InspirationPage({
           {minutes ? (
             <View style={styles.metaItem}>
               <ClockIcon color={colors.textMuted} size={15} />
-              <Text style={styles.metaText}>{minutes} min</Text>
+              <Text style={styles.metaText}>{formatDuration(minutes)}</Text>
             </View>
           ) : null}
           {recipe.servings ? <Text style={styles.metaText}>{recipe.servings} pers.</Text> : null}

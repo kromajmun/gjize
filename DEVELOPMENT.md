@@ -24,6 +24,8 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Import depuis pages web (JSON-LD schema.org/Recipe) | ✅ V1.4 |
 | Notes utilisateur à l'import (commentaires, adaptations, exclusions) | ✅ V1.5 |
 | Planning des repas (accueil calendrier semaine/mois, midi/soir) | ✅ V2.0 — table `meal_plans` |
+| Fiche recette : four, partage, classement en icônes, cases à cocher, commentaires | ✅ V2.3 — table `recipe_comments` |
+| Valeurs nutritionnelles estimées (kcal, protéines / portion, Nutri-Score 2023) — table CIQUAL 2025 | ✅ V2.4 — `recipes.nutrition_facts`, `ingredients.ciqual_code` |
 | Test sur Instagram | ⏳ |
 
 ---
@@ -360,3 +362,28 @@ Avec 5$ chargés sur chaque API : ~290 imports avant de devoir recharger. À 2 i
 - **Image hero** : la miniature est désormais re-uploadée dans Supabase Storage (bucket public `thumbnails`) pendant l'import. Le pointage direct vers le CDN YouTube/Instagram était fragile — Instagram signe ses URLs avec une expiration de quelques heures, et `maxresdefault.jpg` YouTube renvoie parfois 404. Cache CDN Supabase 7j, fallback sur l'URL d'origine si l'upload échoue.
   - Helper : `uploadThumbnailFromUrl()` dans `db/supabase.js`.
   - Migration des recettes existantes : `node server/scripts/migrate-thumbnails.js` (script idempotent).
+
+---
+
+## Valeurs nutritionnelles (V2.4)
+
+**Source** : table CIQUAL 2025 de l'ANSES (https://doi.org/10.57745/RDMHWY, licence Etalab 2.0), convertie en `server/data/ciqual.json` (3 484 aliments, ~700 Ko) par `node scripts/build-ciqual.js <Table Ciqual 2025_FR….xlsx>`. À relancer à chaque nouvelle version de la table.
+
+**Calcul** (`server/src/pipeline/nutrition.js`) :
+1. Présélection locale de 15 aliments CIQUAL par ligne d'ingrédient (recouvrement de mots, synonymes de cuisine, malus plats composés/préemballés).
+2. Claude **Haiku 5.5** (`config.anthropicNutritionModel`, réflexion coupée) choisit l'aliment et convertit la ligne en grammes ; il estime aussi les portions si la recette ne les donne pas. Le code retenu est mémorisé dans `ingredients.ciqual_code` et reproposé en tête pour les recettes suivantes.
+3. Calcul déterministe : somme pondérée → kcal et protéines par portion, valeurs pour 100 g, Nutri-Score 2023 (`nutriscore.js`, seuils de l'implémentation Open Food Facts ; algorithme « boissons » pour `meal_type = boisson`). Fruits/légumes/légumineuses = sous-groupes CIQUAL 0201, 0203, 0204.
+
+**Limites assumées** (affichées « estimation » dans l'app) : poids crus sans perte d'eau à la cuisson, quantités « à goût » estimées. Pas de Nutri-Score si moins de 70 % du poids est rattaché à CIQUAL.
+
+**Déclenchement** : à l'import (best-effort, n'empêche pas l'import), `POST /recipes/:id/nutrition` (bouton « Calculer » / « Recalculer » de la fiche), et `node scripts/backfill-nutrition.js [--all] [--dry-run] [--limit=N]` pour l'existant.
+
+---
+
+## Coûts Claude
+
+- **Tous les appels passent par `server/src/lib/claude.js` → `createMessage(label, params)`**, qui logge chaque appel : tokens (entrée, sortie, cache lu/écrit) et coût estimé, plus le total depuis le démarrage du process. Exemple : `[claude] nutrition      claude-haiku-5-5  in 3 500 · out 900 · cache r 0 w 0  ≈ 0,0008 $ (total 0,0123 $)`. Grille de prix en dur dans ce fichier (`PRICES`) : à mettre à jour si on change de modèle.
+- **Modèles** : Sonnet 4.6 pour l'import et les classements (`config.anthropicModel`), Haiku 5.5 pour le rattachement CIQUAL (`config.anthropicNutritionModel`).
+- **Scripts de rattrapage** (`backfill-*`, `migrate-ingredients`) : avant le premier appel, ils annoncent le nombre d'appels et le coût estimé et demandent « Continuer ? (o/N) » (`scripts/lib/confirm.js`). `--yes` saute la question (obligatoire hors terminal interactif). Ils affichent le coût réel à la fin. Attention : `--dry-run` n'écrit rien en base mais **les appels à Claude sont facturés**.
+- Ordres de grandeur estimés : import ≈ quelques centimes, nutrition ≈ 0,15 centime par recette, tags ≈ 1,4 centime, temps ≈ 1,1 centime, portions ≈ 0,5 centime.
+- Plafond de dépense mensuel et alertes : à régler dans la console Anthropic (Limits / Billing).

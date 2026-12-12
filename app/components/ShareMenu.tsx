@@ -1,0 +1,184 @@
+import { useRef, useState } from 'react';
+import * as Linking from 'expo-linking';
+import { Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { LinkIcon, MessengerIcon, ShareIcon } from './Icons';
+import { IconButton } from './IconButton';
+import { colors, fonts, radii, spacing } from '../lib/theme';
+
+const MENU_WIDTH = 248;
+
+/**
+ * Lien partageable vers la fiche. Sur le web, l'origine courante (l'app web est
+ * servie en SPA, la route /recipe/:id s'ouvre directement). Sur mobile,
+ * EXPO_PUBLIC_WEB_URL si renseignée, sinon le lien profond gjize://.
+ */
+function recipeUrl(recipeId: string): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return `${window.location.origin}/recipe/${recipeId}`;
+  }
+  const webUrl = process.env.EXPO_PUBLIC_WEB_URL?.replace(/\/$/, '');
+  return webUrl ? `${webUrl}/recipe/${recipeId}` : Linking.createURL(`/recipe/${recipeId}`);
+}
+
+const isMobileWeb = () =>
+  Platform.OS === 'web' &&
+  typeof navigator !== 'undefined' &&
+  /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // API refusée (permission, contexte non sécurisé) : ancienne méthode.
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {}
+    document.body.removeChild(area);
+    return ok;
+  }
+}
+
+/**
+ * Bouton « Partager » à côté du cœur des favoris : ouvre un petit menu ancré
+ * sous le bouton avec « Copier le lien » et « Envoyer sur Messenger ».
+ * `onFeedback` affiche un message de confirmation (toast) côté écran.
+ */
+export function ShareMenu({
+  recipeId,
+  recipeTitle,
+  onFeedback,
+}: {
+  recipeId: string;
+  recipeTitle: string;
+  onFeedback: (message: string) => void;
+}) {
+  const buttonRef = useRef<View>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+
+  const open = () => {
+    buttonRef.current?.measureInWindow((x, y, width, height) => {
+      const viewportWidth =
+        Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerWidth : x + width;
+      setAnchor({ top: y + height + 8, right: Math.max(spacing.md, viewportWidth - (x + width)) });
+    });
+  };
+  const close = () => setAnchor(null);
+
+  const url = recipeUrl(recipeId);
+
+  const copyLink = async () => {
+    close();
+    if (await copyToClipboard(url)) {
+      onFeedback('Lien copié dans le presse-papier');
+      return;
+    }
+    if (Platform.OS === 'web') {
+      // Copie impossible : on affiche le lien pour un copier-coller manuel.
+      onFeedback(url);
+      return;
+    }
+    // Mobile natif (pas de module presse-papier) : la feuille de partage du
+    // système propose « Copier ».
+    Share.share({ message: url, url, title: recipeTitle }).catch(() => {});
+  };
+
+  const shareOnMessenger = async () => {
+    close();
+    const deepLink = `fb-messenger://share/?link=${encodeURIComponent(url)}`;
+    if (Platform.OS !== 'web') {
+      try {
+        await Linking.openURL(deepLink);
+      } catch {
+        // Messenger absent : on retombe sur la feuille de partage système.
+        Share.share({ message: url, url, title: recipeTitle }).catch(() => {});
+      }
+      return;
+    }
+    if (isMobileWeb()) {
+      window.location.href = deepLink;
+      return;
+    }
+    // Ordinateur : Messenger n'a pas de lien de partage sans app Facebook
+    // déclarée, donc on copie le lien et on ouvre Messenger dans un onglet.
+    const copied = await copyToClipboard(url);
+    window.open('https://www.messenger.com/', '_blank', 'noopener');
+    onFeedback(copied ? 'Lien copié : colle-le dans ta conversation Messenger' : url);
+  };
+
+  return (
+    <>
+      <IconButton
+        ref={buttonRef}
+        onPress={open}
+        label="Partager la recette"
+        tooltip="Partager"
+        hideTooltipWhenActive
+        active={anchor !== null}
+        icon={({ active }) => <ShareIcon color={active ? colors.onAccent : colors.accent} size={20} />}
+      />
+      <Modal visible={anchor !== null} transparent animationType="fade" onRequestClose={close}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer le menu" />
+        {anchor && (
+          <View style={[styles.menu, { top: anchor.top, right: anchor.right }]}>
+            <MenuItem icon={<LinkIcon color={colors.accent} />} label="Copier le lien" onPress={copyLink} />
+            <View style={styles.separator} />
+            <MenuItem
+              icon={<MessengerIcon color={colors.accent} />}
+              label="Partager sur Messenger"
+              onPress={shareOnMessenger}
+            />
+          </View>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+function MenuItem({ icon, label, onPress }: { icon: React.ReactNode; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="menuitem"
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.item,
+        (pressed || hovered) && styles.itemActive,
+      ]}
+    >
+      {icon}
+      <Text style={styles.itemText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  menu: {
+    position: 'absolute',
+    width: MENU_WIDTH,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    paddingVertical: spacing.xs,
+    boxShadow: `0px 4px 0px ${colors.border}`,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  itemActive: { backgroundColor: colors.accentMuted },
+  itemText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  separator: { height: 1, backgroundColor: colors.border, marginHorizontal: spacing.md },
+});

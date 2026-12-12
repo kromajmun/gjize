@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { api, RecipeSummary } from '../../lib/api';
-import { currentSeason, shuffle, totalMinutesOf } from '../../lib/recipes';
+import { currentSeason, formatDuration, shuffle, totalMinutesOf } from '../../lib/recipes';
 import { SEASON_LABELS } from '../../lib/seasons';
 import { SeasonHero } from '../../components/SeasonHero';
 import { ClockIcon, HeartIcon, PotIcon } from '../../components/Icons';
@@ -193,7 +193,7 @@ function SeasonRecipeCard({
         {minutes ? (
           <View style={styles.metaItem}>
             <ClockIcon color={colors.textMuted} size={compact ? 12 : 14} />
-            <Text style={[styles.metaText, compact && { fontSize: 11 }]}>{minutes} min</Text>
+            <Text style={[styles.metaText, compact && { fontSize: 11 }]}>{formatDuration(minutes)}</Text>
           </View>
         ) : null}
       </View>

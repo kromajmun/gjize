@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, IngredientSummary } from '../../lib/api';
-import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
+import { colors, focusRing, radii, spacing, fonts, shadows } from '../../lib/theme';
+import { useFocus } from '../../lib/useFocus';
 import { getSeasons, Season, SEASON_LABELS } from '../../lib/seasons';
 
 const SEASON_FILTERS: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
@@ -21,6 +22,7 @@ const SEASON_FILTERS: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
 export default function IngredientsScreen() {
   const router = useRouter();
   const [query, setQuery] = useState('');
+  const searchFocus = useFocus();
   const [season, setSeason] = useState<Season | null>(null);
 
   // Lien depuis la bannière de saison de l'accueil : /ingredients?saison=hiver.
@@ -64,7 +66,8 @@ export default function IngredientsScreen() {
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
-              style={styles.search}
+              {...searchFocus.focusProps}
+              style={[styles.search, focusRing.none, searchFocus.focused && focusRing.borderless]}
             />
             <View style={styles.filters}>
               <FilterChip label="Toutes" active={season === null} onPress={() => setSeason(null)} />

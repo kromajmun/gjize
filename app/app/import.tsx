@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
-import { colors, radii, spacing, fonts, shadows } from '../lib/theme';
+import { colors, focusRing, radii, spacing, fonts, shadows } from '../lib/theme';
+import { useFocus } from '../lib/useFocus';
 
 const PUSHEEN_GIFS = [
   'https://pusheen.com/wp-content/uploads/2017/10/tumblr_owum6vsKMa1qhy6c9o1_1280.gif',
@@ -54,6 +55,8 @@ function isVideoUrl(u: string) {
 export default function ImportScreen() {
   const [url, setUrl] = useState('');
   const [notes, setNotes] = useState('');
+  const urlFocus = useFocus();
+  const notesFocus = useFocus();
   const [stepIndex, setStepIndex] = useState(0);
   const [gifUrl, setGifUrl] = useState<string | null>(null);
   const router = useRouter();
@@ -121,7 +124,8 @@ export default function ImportScreen() {
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
-            style={styles.input}
+            {...urlFocus.focusProps}
+            style={[styles.input, focusRing.none, urlFocus.focused && focusRing.bordered]}
             editable={!mutation.isPending}
           />
           <Text style={styles.hint}>Vidéo YouTube / Instagram, ou page web (Marmiton, Cuisine AZ, 750g…).</Text>
@@ -136,7 +140,8 @@ export default function ImportScreen() {
                 placeholderTextColor={colors.textMuted}
                 multiline
                 maxLength={2000}
-                style={[styles.input, styles.notesInput]}
+                {...notesFocus.focusProps}
+                style={[styles.input, styles.notesInput, focusRing.none, notesFocus.focused && focusRing.bordered]}
               />
               {notes.length >= 1800 && (
                 <Text style={[styles.hint, notes.length >= 2000 && { color: colors.accent }]}>

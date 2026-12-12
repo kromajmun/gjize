@@ -15,7 +15,8 @@ import { api, MealSlot, RecipeSummary } from '../lib/api';
 import { relativeDayLabel } from '../lib/dates';
 import { SLOT_LABEL, SLOTS } from '../lib/mealPlans';
 import { PotIcon } from './Icons';
-import { colors, radii, spacing, fonts } from '../lib/theme';
+import { colors, focusRing, radii, spacing, fonts } from '../lib/theme';
+import { useFocus } from '../lib/useFocus';
 
 /**
  * Choisir une recette à planifier sur un jour donné (ouvert depuis le calendrier).
@@ -38,6 +39,7 @@ export function RecipePickerModal({
   error?: string | null;
 }) {
   const [search, setSearch] = useState('');
+  const searchFocus = useFocus();
   const [slot, setSlot] = useState<MealSlot>(initialSlot);
   const [lastKey, setLastKey] = useState('');
 
@@ -94,7 +96,8 @@ export function RecipePickerModal({
             onChangeText={setSearch}
             placeholder="Rechercher une recette…"
             placeholderTextColor={colors.textMuted}
-            style={styles.search}
+            {...searchFocus.focusProps}
+            style={[styles.search, focusRing.none, searchFocus.focused && focusRing.bordered]}
             autoCapitalize="none"
             autoCorrect={false}
           />

@@ -29,9 +29,10 @@ import {
   SEASONS,
   statusMeta,
 } from '../../lib/api';
-import { currentSeason, totalMinutesOf } from '../../lib/recipes';
+import { currentSeason, formatDuration, totalMinutesOf } from '../../lib/recipes';
 import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PotIcon, SearchIcon } from '../../components/Icons';
-import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
+import { colors, focusRing, radii, spacing, fonts, shadows } from '../../lib/theme';
+import { useFocus } from '../../lib/useFocus';
 
 type StatusFilter = 'all' | RecipeStatus;
 type MealTypeFilter = 'all' | MealType;
@@ -140,6 +141,7 @@ const persisted = {
 export default function SearchScreen() {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
+  const searchFocus = useFocus();
   const numColumns = columnsFor(windowWidth);
   const contentWidth = Math.min(windowWidth, MAX_WIDTH) - spacing.lg * 2;
   const cardWidth = (contentWidth - GRID_GAP * (numColumns - 1)) / numColumns;
@@ -290,13 +292,14 @@ export default function SearchScreen() {
       </View>
       {showControls && (
         <View style={styles.controls}>
-          <View style={styles.searchWrap}>
+          <View style={[styles.searchWrap, searchFocus.focused && focusRing.borderless]}>
             <SearchIcon color={colors.textMuted} size={18} />
             <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Une recette, un ingrédient…"
               placeholderTextColor={colors.textMuted}
+              {...searchFocus.focusProps}
               style={styles.search}
               autoCapitalize="none"
               autoCorrect={false}
@@ -715,7 +718,7 @@ function RecipeCard({
           {totalMinutes ? (
             <View style={styles.cardMetaItem}>
               <ClockIcon color={colors.text} size={compact ? 13 : 15} />
-              <Text style={styles.cardMetaText}>{totalMinutes} min</Text>
+              <Text style={styles.cardMetaText}>{formatDuration(totalMinutes)}</Text>
             </View>
           ) : null}
           {totalMinutes && recipe.servings ? <Text style={styles.cardMetaSep}>|</Text> : null}

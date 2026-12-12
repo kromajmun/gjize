@@ -1,8 +1,9 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { createMessage } from '../lib/claude.js';
 import { config } from '../config.js';
 import { TAGS_PROMPT, TAGS_SCHEMA_PROPERTIES } from './tags.js';
+import { TIMES_PROMPT, TIMES_REQUIRED, TIMES_SCHEMA_PROPERTIES } from './times.js';
 
-const client = new Anthropic({ apiKey: config.anthropicApiKey });
+
 
 /**
  * Construit le bloc à injecter dans le prompt système pour orienter Claude vers
@@ -29,7 +30,8 @@ Règles strictes :
 
 3. **Étapes** — Une étape par phrase d'instruction, dans l'ordre, à l'impératif ("Préchauffer le four à 200°C.", "Mélanger les œufs et le sucre."). Pas de numérotation dans le texte (l'ordre du tableau suffit). Reformule pour être clair et concis — n'invente PAS d'étapes qui ne sont pas dans la transcription.
 
-4. **Temps et portions** — Renseigne prep_time_minutes, cook_time_minutes, servings UNIQUEMENT si la vidéo les mentionne explicitement. Sinon, omets ces champs.
+4. **Portions** — Renseigne OBLIGATOIREMENT servings. Si la vidéo le mentionne, reprends-le. Sinon ESTIME-LE d'après les quantités d'ingrédients (≈ 350-450 g par portion de plat, une part de dessert ≈ 100-150 g, un moule à gâteau ≈ 8 parts) : ne laisse jamais ce champ vide.
+   ${TIMES_PROMPT}
 
 5. **Si la transcription ne contient PAS de recette** (vlog, tutoriel non culinaire, etc.) — appelle quand même save_recipe mais avec title="Pas une recette" et ingredients=[], steps=[]. Le serveur détectera ce cas.
 
@@ -70,9 +72,8 @@ const SAVE_RECIPE_TOOL = {
         enum: ['plat', 'dessert', 'sauce', 'boisson'],
         description: 'Catégorie de la recette : "plat" pour tout ce qui est salé, "dessert" pour tout ce qui est sucré, "sauce" pour les sauces/condiments seuls, "boisson" pour les cocktails et boissons.',
       },
-      servings: { type: 'integer', description: 'Nombre de portions (omettre si non précisé)' },
-      prep_time_minutes: { type: 'integer', description: 'Temps de préparation en minutes (omettre si non précisé)' },
-      cook_time_minutes: { type: 'integer', description: 'Temps de cuisson en minutes (omettre si non précisé)' },
+      servings: { type: 'integer', description: 'Nombre de portions (donné par la source, sinon estimé).' },
+      ...TIMES_SCHEMA_PROPERTIES,
       ingredients: {
         type: 'array',
         items: {
@@ -106,7 +107,20 @@ const SAVE_RECIPE_TOOL = {
       },
       ...TAGS_SCHEMA_PROPERTIES,
     },
-    required: ['title', 'meal_type', 'ingredients', 'steps', 'fidelity', 'fidelity_comment', 'seasons', 'diets_check', 'diets', 'nutrition'],
+    required: [
+      'title',
+      'meal_type',
+      'servings',
+      'ingredients',
+      'steps',
+      'fidelity',
+      'fidelity_comment',
+      ...TIMES_REQUIRED,
+      'seasons',
+      'diets_check',
+      'diets',
+      'nutrition',
+    ],
   },
 };
 
@@ -153,7 +167,7 @@ export async function extractRecipe(transcript, metadata = {}, notes = null, exi
     userParts.push(`Notes utilisateur (à appliquer en priorité sur la transcription) :\n${notes}`);
   }
 
-  const response = await client.messages.create({
+  const response = await createMessage('import', {
     model: config.anthropicModel,
     max_tokens: 4096,
     system: [
@@ -206,7 +220,8 @@ Règles strictes :
 
 3. **Étapes** — Reprends les étapes telles quelles, dans l'ordre. Corrige les fautes de frappe évidentes ("Préchuaffez" → "Préchauffez") mais n'invente RIEN. Pas de numérotation dans le texte (l'ordre du tableau suffit).
 
-4. **Temps et portions** — Reprends prep_time_minutes / cook_time_minutes / servings si fournis dans l'input. Omet le champ si non fourni. Pour servings, extrais juste l'entier ("4 personnes" → 4, "4-6" → 4).
+4. **Portions** — Renseigne OBLIGATOIREMENT servings. Reprends-le s'il est fourni dans l'input, en extrayant juste l'entier ("4 personnes" → 4, "4-6" → 4). Sinon ESTIME-LE d'après les quantités d'ingrédients (≈ 350-450 g par portion de plat, une part de dessert ≈ 100-150 g, un moule à gâteau ≈ 8 parts) : ne laisse jamais ce champ vide.
+   ${TIMES_PROMPT}
 
 5. **meal_type** — Catégorise en UNE seule valeur :
    - "plat" : tout ce qui est salé (entrée, plat principal, accompagnement, apéro, sandwich, soupe, salade…)
@@ -266,7 +281,7 @@ export async function extractRecipeFromJsonLd(scrapedRecipe, metadata = {}, note
     parts.push(`Notes utilisateur (à appliquer en priorité sur le JSON-LD) :\n${notes}`);
   }
 
-  const response = await client.messages.create({
+  const response = await createMessage('import web', {
     model: config.anthropicModel,
     max_tokens: 4096,
     system: [

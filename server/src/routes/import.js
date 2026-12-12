@@ -3,6 +3,7 @@ import { downloadAudio, detectPlatform } from '../pipeline/download.js';
 import { transcribeAudio } from '../pipeline/transcribe.js';
 import { extractRecipe, extractRecipeFromJsonLd } from '../pipeline/extract.js';
 import { scrapeRecipePage } from '../pipeline/scrape.js';
+import { refreshRecipeNutrition } from '../pipeline/nutrition.js';
 import { saveRecipe, uploadThumbnailFromUrl, listCanonicalNames } from '../db/supabase.js';
 
 export const importRouter = Router();
@@ -119,6 +120,23 @@ importRouter.post('/import-recipe', async (req, res) => {
       console.warn(`[import] sauvegarde DB échouée (recette renvoyée quand même) : ${dbErr.message}`);
     }
 
+    // Valeurs nutritionnelles : best-effort, un échec ne bloque pas l'import
+    // (rattrapable avec POST /recipes/:id/nutrition).
+    let nutritionFacts = null;
+    if (saved) {
+      try {
+        console.log('[import] valeurs nutritionnelles (CIQUAL)…');
+        nutritionFacts = await refreshRecipeNutrition(saved);
+        if (nutritionFacts) {
+          console.log(
+            `[import] ${nutritionFacts.per_serving.kcal} kcal / portion, Nutri-Score ${nutritionFacts.nutriscore?.grade ?? '—'}`,
+          );
+        }
+      } catch (nutErr) {
+        console.warn(`[import] valeurs nutritionnelles échouées : ${nutErr.message}`);
+      }
+    }
+
     console.log('[import] terminé ✓');
     return res.json({
       recipe: {
@@ -128,6 +146,7 @@ importRouter.post('/import-recipe', async (req, res) => {
         thumbnail_url: stableThumbnailUrl,
         // status est appliqué côté DB (défaut 'to_test'), on le renvoie pour cohérence UI.
         status: saved?.status ?? 'to_test',
+        nutrition_facts: nutritionFacts,
       },
       saved_id: saved?.id ?? null,
     });

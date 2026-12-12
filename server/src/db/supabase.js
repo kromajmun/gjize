@@ -6,6 +6,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../config.js';
 import { DIETS, NUTRITIONS, SEASONS, sanitizeTags } from '../pipeline/tags.js';
+import { sanitizeTimes } from '../pipeline/times.js';
 
 const THUMBNAIL_BUCKET = 'thumbnails';
 const SECRETS_BUCKET = 'secrets';
@@ -156,9 +157,8 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
       title: recipe.title,
       meal_type: recipe.meal_type ?? 'plat',
       ...sanitizeTags(recipe),
-      servings: recipe.servings ?? null,
-      prep_time_minutes: recipe.prep_time_minutes ?? null,
-      cook_time_minutes: recipe.cook_time_minutes ?? null,
+      servings: Number.isInteger(recipe.servings) && recipe.servings > 0 && recipe.servings <= 100 ? recipe.servings : null,
+      ...sanitizeTimes(recipe),
       ingredients: recipe.ingredients,
       steps: recipe.steps,
       thumbnail_url: recipe.thumbnailUrl ?? null,
@@ -187,7 +187,7 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
  */
 // Colonnes renvoyées par les listes (sans transcript ni étapes, pour rester léger).
 const RECIPE_SUMMARY_COLUMNS =
-  'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, servings, meal_type, status, is_favorite, seasons, diets, nutrition, created_at';
+  'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, rest_time_minutes, times_estimated, servings, meal_type, status, is_favorite, seasons, diets, nutrition, created_at';
 
 export async function listRecipes({ limit = 1000 } = {}) {
   const supabase = getSupabase();
@@ -584,7 +584,7 @@ export async function uploadThumbnailFromUrl(sourceUrl, thumbnailUrl) {
 const ALLOWED_SLOT = new Set(['midi', 'soir']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MEAL_PLAN_SELECT =
-  'id, recipe_id, planned_date, slot, created_at, recipes ( id, title, thumbnail_url, meal_type, status, prep_time_minutes, cook_time_minutes )';
+  'id, recipe_id, planned_date, slot, created_at, recipes ( id, title, thumbnail_url, meal_type, status, prep_time_minutes, cook_time_minutes, rest_time_minutes )';
 
 /** Liste les repas planifiés entre deux dates incluses (YYYY-MM-DD). */
 export async function listMealPlans({ from, to }) {
@@ -674,3 +674,106 @@ async function syncPlannedStatus(recipeId) {
   return data?.status ?? null;
 }
 
+
+const COMMENT_SELECT = 'id, recipe_id, body, created_at';
+const COMMENT_MAX_LENGTH = 2000;
+
+/** Commentaires d'une recette, du plus ancien au plus récent. */
+export async function listRecipeComments(recipeId) {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from('recipe_comments')
+    .select(COMMENT_SELECT)
+    .eq('recipe_id', recipeId)
+    .order('created_at', { ascending: true });
+
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data ?? [];
+}
+
+/** Ajoute un commentaire à une recette. */
+export async function createRecipeComment({ recipeId, body }) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase non configuré.');
+  const text = typeof body === 'string' ? body.trim() : '';
+  if (!text) throw new Error('Commentaire vide.');
+  if (text.length > COMMENT_MAX_LENGTH) {
+    throw new Error(`Commentaire trop long (${COMMENT_MAX_LENGTH} caractères max).`);
+  }
+
+  const { data, error } = await supabase
+    .from('recipe_comments')
+    .insert({ recipe_id: recipeId, body: text })
+    .select(COMMENT_SELECT)
+    .single();
+
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data;
+}
+
+/** Supprime un commentaire (rattaché à sa recette pour éviter les suppressions croisées). */
+export async function deleteRecipeComment({ recipeId, commentId }) {
+  const supabase = getSupabase();
+  if (!supabase) return false;
+
+  const { error } = await supabase
+    .from('recipe_comments')
+    .delete()
+    .eq('id', commentId)
+    .eq('recipe_id', recipeId);
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return true;
+}
+
+// --- Valeurs nutritionnelles -------------------------------------------------
+
+/**
+ * Codes CIQUAL déjà retenus pour ces ingrédients (canonical_name → code).
+ * Sert d'indice à Claude pour rester cohérent d'une recette à l'autre.
+ */
+export async function getKnownCiqualCodes(canonicalNames) {
+  const supabase = getSupabase();
+  const names = [...new Set((canonicalNames ?? []).map(normalizeCanonical).filter(Boolean))];
+  if (!supabase || names.length === 0) return new Map();
+
+  const { data, error } = await supabase
+    .from('ingredients')
+    .select('canonical_name, ciqual_code')
+    .in('canonical_name', names)
+    .not('ciqual_code', 'is', null);
+
+  if (error) {
+    console.warn(`[getKnownCiqualCodes] ${error.message}`);
+    return new Map();
+  }
+  return new Map(data.map((r) => [r.canonical_name, r.ciqual_code]));
+}
+
+/**
+ * Enregistre les valeurs nutritionnelles d'une recette et mémorise, dans le
+ * catalogue, le code CIQUAL des ingrédients qui n'en avaient pas encore.
+ */
+export async function saveRecipeNutrition(recipeId, facts, codes = new Map()) {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  const { data, error } = await supabase
+    .from('recipes')
+    .update({ nutrition_facts: facts })
+    .eq('id', recipeId)
+    .select('id, nutrition_facts')
+    .maybeSingle();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+
+  for (const [canonical, code] of codes) {
+    const { error: ingErr } = await supabase
+      .from('ingredients')
+      .update({ ciqual_code: code })
+      .eq('canonical_name', normalizeCanonical(canonical))
+      .is('ciqual_code', null);
+    if (ingErr) console.warn(`[saveRecipeNutrition] ingrédient ${canonical} : ${ingErr.message}`);
+  }
+  return data;
+}

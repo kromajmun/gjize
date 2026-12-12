@@ -70,6 +70,10 @@ export type RecipeSummary = {
   thumbnail_url: string | null;
   prep_time_minutes: number | null;
   cook_time_minutes: number | null;
+  // Attente passive (frigo, levée, marinade…) ; 0 = aucune, null = pas encore analysée.
+  rest_time_minutes: number | null;
+  // Vrai si la préparation ou la cuisson a été estimée par Claude (source muette).
+  times_estimated: boolean;
   servings: number | null;
   meal_type: MealType;
   status: RecipeStatus;
@@ -113,6 +117,45 @@ export type Recipe = RecipeSummary & {
   // Toujours absent sur GET /recipes/:id.
   fidelity?: 'high' | 'medium' | 'low';
   fidelity_comment?: string;
+  // null tant que le calcul n'a pas été fait.
+  nutrition_facts?: NutritionFacts | null;
+};
+
+// Valeurs nutritionnelles estimées par le serveur à partir de la table CIQUAL
+// (ANSES). Poids crus, sans perte d'eau à la cuisson : à afficher comme estimation.
+export type NutriScoreGrade = 'A' | 'B' | 'C' | 'D' | 'E';
+
+export type NutritionFacts = {
+  version: number;
+  source: string;
+  computed_at: string;
+  servings: number;
+  // Vrai si le nombre de portions n'était pas dans la recette et a été estimé.
+  servings_estimated: boolean;
+  total_weight_g: number;
+  // Part du poids total rattachée à un aliment CIQUAL (0 à 1).
+  coverage: number;
+  per_serving: { kcal: number; protein_g: number; weight_g: number };
+  per_100g: {
+    kcal: number;
+    energy_kj: number;
+    protein_g: number;
+    sugars_g: number;
+    sat_fat_g: number;
+    salt_g: number;
+    fiber_g: number;
+    fvl_pct: number;
+  };
+  // null si trop d'ingrédients n'ont pas pu être rattachés.
+  nutriscore: { grade: NutriScoreGrade; score: number; beverage: boolean } | null;
+  lines: { name: string; ciqual_code: string | null; ciqual_name: string | null; grams: number }[];
+};
+
+export type RecipeComment = {
+  id: string;
+  recipe_id: string;
+  body: string;
+  created_at: string;
 };
 
 export type MealSlot = 'midi' | 'soir';
@@ -125,7 +168,7 @@ export type MealPlan = {
   created_at: string;
   recipes: Pick<
     RecipeSummary,
-    'id' | 'title' | 'thumbnail_url' | 'meal_type' | 'status' | 'prep_time_minutes' | 'cook_time_minutes'
+    'id' | 'title' | 'thumbnail_url' | 'meal_type' | 'status' | 'prep_time_minutes' | 'cook_time_minutes' | 'rest_time_minutes'
   > | null;
 };
 
@@ -183,6 +226,23 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }).then((r) => r.recipe),
+
+  computeNutrition: (id: string) =>
+    request<{ nutrition_facts: NutritionFacts | null }>(`/recipes/${id}/nutrition`, { method: 'POST' }).then(
+      (r) => r.nutrition_facts,
+    ),
+
+  listComments: (recipeId: string) =>
+    request<{ comments: RecipeComment[] }>(`/recipes/${recipeId}/comments`).then((r) => r.comments),
+
+  addComment: (recipeId: string, body: string) =>
+    request<{ comment: RecipeComment }>(`/recipes/${recipeId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    }).then((r) => r.comment),
+
+  deleteComment: (recipeId: string, commentId: string) =>
+    request<{ ok: true }>(`/recipes/${recipeId}/comments/${commentId}`, { method: 'DELETE' }),
 
   listMealPlans: (from: string, to: string) =>
     request<{ meal_plans: MealPlan[] }>(`/meal-plans?from=${from}&to=${to}`).then(
