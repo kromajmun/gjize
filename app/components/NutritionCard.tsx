@@ -64,12 +64,9 @@ export function NutritionCard({ recipe }: { recipe: Recipe }) {
         <Figure value={fmt(facts.per_serving.protein_g, 1)} unit="g" label="protéines / portion" />
       </View>
 
-      <Text style={styles.caption}>
-        Estimation pour {facts.servings} portion{facts.servings > 1 ? 's' : ''}
-        {facts.servings_estimated ? ' (nombre estimé)' : ''} d'environ {fmt(facts.per_serving.weight_g)} g, à partir
-        des ingrédients crus · table CIQUAL de l'ANSES.
-        {facts.nutriscore ? '' : ' Nutri-Score non calculé : trop d’ingrédients non reconnus.'}
-      </Text>
+      {facts.nutriscore ? null : (
+        <Text style={styles.caption}>Nutri-Score non calculé : trop d’ingrédients non reconnus.</Text>
+      )}
 
       <Pressable onPress={() => setShowDetail((v) => !v)} hitSlop={8}>
         <Text style={styles.link}>{showDetail ? 'Masquer le détail' : 'Voir le détail du calcul'}</Text>
@@ -142,6 +139,7 @@ function Detail({
       {per100.map(([k, v]) => (
         <View key={k} style={styles.detailRow}>
           <Text style={styles.detailKey}>{k}</Text>
+          <View style={styles.leader} />
           <Text style={styles.detailValue}>{v}</Text>
         </View>
       ))}
@@ -152,6 +150,7 @@ function Detail({
           <Text style={[styles.detailKey, !l.ciqual_name && styles.unmatched]} numberOfLines={2}>
             {l.ciqual_name ?? `${l.name} (non reconnu)`}
           </Text>
+          <View style={styles.leader} />
           <Text style={styles.detailValue}>{fmt(l.grams)} g</Text>
         </View>
       ))}
@@ -216,8 +215,17 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   detailTitle: { fontFamily: fonts.bold, fontSize: 13, color: colors.text, marginBottom: 2 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
-  detailKey: { flex: 1, fontFamily: fonts.regular, fontSize: 13, color: colors.text },
+  detailRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
+  detailKey: { flexShrink: 1, fontFamily: fonts.regular, fontSize: 13, color: colors.text },
+  // Ligne pointillée discrète qui relie le libellé à sa valeur.
+  leader: {
+    flex: 1,
+    minWidth: spacing.lg,
+    borderBottomWidth: 1,
+    borderStyle: 'dotted',
+    borderColor: colors.border,
+    marginBottom: 4,
+  },
   detailValue: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
   unmatched: { color: colors.textMuted, fontStyle: 'italic' },
 });
