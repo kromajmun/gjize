@@ -1,0 +1,9 @@
+{
+  "source": "Aliments courants absents de la table CIQUAL : valeurs moyennes d'étiquettes du commerce, pour 100 g. Approximatives ; à remplacer par CIQUAL si une version future les ajoute.",
+  "foods": [
+    { "code": "X001", "name": "Skyr nature (hors CIQUAL, valeur moyenne d'étiquette)", "group": "05", "subgroup": "0502", "fvl": false, "kcal": 62, "kj": 263, "protein": 11, "sugars": 4, "sat_fat": 0.1, "salt": 0.1, "fiber": 0 },
+    { "code": "X002", "name": "Halloumi (hors CIQUAL, valeur moyenne d'étiquette)", "group": "05", "subgroup": "0503", "fvl": false, "kcal": 320, "kj": 1328, "protein": 22, "sugars": 1.6, "sat_fat": 17, "salt": 2.7, "fiber": 0 },
+    { "code": "X003", "name": "Halloumi allégé (hors CIQUAL, valeur moyenne d'étiquette)", "group": "05", "subgroup": "0503", "fvl": false, "kcal": 245, "kj": 1022, "protein": 25, "sugars": 1.5, "sat_fat": 10, "salt": 2.6, "fiber": 0 },
+    { "code": "X004", "name": "Sirop d'agave (hors CIQUAL pour l'énergie, valeur moyenne d'étiquette)", "group": "07", "subgroup": "0701", "fvl": false, "kcal": 300, "kj": 1270, "protein": 0.1, "sugars": 68, "sat_fat": 0, "salt": 0.01, "fiber": 0 }
+  ]
+}

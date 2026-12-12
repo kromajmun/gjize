@@ -62,6 +62,10 @@ const COLS = {
   name: findCol((h) => h === 'alim_nom_fr', 'alim_nom_fr'),
   kj: findCol((h) => /^Energie, Règlement UE/.test(h) && /kJ/.test(h), 'énergie kJ (règlement UE)'),
   kcal: findCol((h) => /^Energie, Règlement UE/.test(h) && /kcal/.test(h), 'énergie kcal (règlement UE)'),
+  // Énergie de repli (calcul « N x facteur Jones, avec fibres ») quand celle du
+  // règlement UE est absente (ex. sirop d'agave).
+  kjAlt: findCol((h) => /^Energie, N x facteur Jones, avec fibres/.test(h) && /kJ/.test(h), 'énergie kJ (Jones)'),
+  kcalAlt: findCol((h) => /^Energie, N x facteur Jones, avec fibres/.test(h) && /kcal/.test(h), 'énergie kcal (Jones)'),
   protein: findCol((h) => /^Protéines, N x facteur de Jones/.test(h), 'protéines (Jones)'),
   sugars: findCol((h) => /^Sucres \(g/.test(h), 'sucres'),
   sat_fat: findCol((h) => /^AG saturés/.test(h), 'AG saturés'),
@@ -94,8 +98,8 @@ for (const row of rows.slice(1)) {
     group: String(row[COLS.group] ?? '').trim(),
     subgroup,
     fvl: FVL_SUBGROUPS.has(subgroup),
-    kcal: num(row[COLS.kcal]),
-    kj: num(row[COLS.kj]),
+    kcal: num(row[COLS.kcal]) ?? num(row[COLS.kcalAlt]),
+    kj: num(row[COLS.kj]) ?? num(row[COLS.kjAlt]),
     protein: num(row[COLS.protein]),
     sugars: num(row[COLS.sugars]),
     sat_fat: num(row[COLS.sat_fat]),

@@ -17,6 +17,9 @@ import { computeNutriScore } from './nutriscore.js';
 import { getKnownCiqualCodes, saveRecipeNutrition } from '../db/supabase.js';
 
 const CIQUAL_PATH = new URL('../../data/ciqual.json', import.meta.url);
+// Aliments courants absents de CIQUAL (skyr, halloumi…) : valeurs moyennes
+// d'étiquette, signalées « hors CIQUAL » dans leur nom.
+const EXTRA_FOODS_PATH = new URL('../../data/extra-foods.json', import.meta.url);
 const CANDIDATES_PER_LINE = 15;
 export const NUTRITION_VERSION = 1;
 
@@ -36,13 +39,16 @@ export function loadCiqual() {
     throw new Error('Table CIQUAL absente (server/data/ciqual.json) : lance scripts/build-ciqual.js.');
   }
   const raw = JSON.parse(readFileSync(CIQUAL_PATH, 'utf8'));
+  const extra = existsSync(EXTRA_FOODS_PATH) ? JSON.parse(readFileSync(EXTRA_FOODS_PATH, 'utf8')).foods : [];
   const byCode = new Map();
-  const indexed = raw.foods.map((f) => {
+  const df = new Map(); // nombre d'aliments contenant chaque mot → mots rares = plus discriminants
+  const indexed = [...raw.foods, ...extra].map((f) => {
     const entry = { ...f, tokens: tokenize(f.name), raw: new Set(normalize(f.name).split(' ')) };
     byCode.set(String(f.code), entry);
+    for (const t of new Set(entry.tokens)) df.set(t, (df.get(t) ?? 0) + 1);
     return entry;
   });
-  ciqual = { version: raw.version, foods: indexed, byCode };
+  ciqual = { version: raw.version, foods: indexed, byCode, df };
   return ciqual;
 }
 
@@ -81,28 +87,33 @@ const SYNONYMS = [
   [/\bfromage rape\b/, 'emmental rape'],
   [/\bgruyere rape\b/, 'emmental rape'],
   [/\bblanc de poulet\b/, 'poulet filet'],
+  [/^(farine ?)+$/, 'farine ble tendre froment t65'], // « farine » seule = farine de blé
+  [/\bmaizena\b/, 'amidon mais fecule'],
+  [/\b(poudre d amandes?|amandes? en poudre)\b/, 'amande emondee'],
+  [/\bpate (de )?miso\b|\bmiso (blond|blanc|brun)\b/, 'miso'],
 ];
 
 export function searchCiqual(query, limit = CANDIDATES_PER_LINE) {
-  const { foods } = loadCiqual();
+  const { foods, df } = loadCiqual();
   let expanded = normalize(query);
   for (const [re, add] of SYNONYMS) if (re.test(expanded)) expanded = `${add} ${expanded}`;
   query = expanded;
   const q = tokenize(query);
   if (q.length === 0) return [];
   const rawQuery = normalize(query).split(' ').filter((w) => w.length > 1 && !STOPWORDS.has(w));
+  // Poids de chaque mot : un mot rare (« miso », « agave ») compte plus qu'un
+  // mot fréquent (« poudre », « pâte », « sirop »).
+  const weight = (w) => Math.log((foods.length + 1) / ((df.get(w) ?? 0) + 1));
+  const totalWeight = q.reduce((sum, w) => sum + weight(w), 0) || 1;
+  const matches = (w, t) => t === w || (w.length > 3 && t.startsWith(w)) || (t.length > 3 && w.startsWith(t));
   const scored = [];
   for (const food of foods) {
     if (food.kcal === null) continue; // énergie inconnue : inutilisable pour le calcul
-    let hits = 0;
-    for (const w of q) {
-      if (food.tokens.some((t) => t === w || (w.length > 3 && t.startsWith(w)) || (t.length > 3 && w.startsWith(t)))) {
-        hits++;
-      }
-    }
-    if (hits === 0) continue;
-    let score = hits / q.length;
-    if (food.tokens[0] === q[0]) score += 0.5;
+    let hitWeight = 0;
+    for (const w of q) if (food.tokens.some((t) => matches(w, t))) hitWeight += weight(w);
+    if (hitWeight === 0) continue;
+    let score = hitWeight / totalWeight;
+    if (q.some((w) => matches(w, food.tokens[0]))) score += 0.3;
     // Même forme exacte (« pâtes » ≠ « pâte ») : départage singulier/pluriel.
     score += 0.3 * (rawQuery.filter((w) => food.raw.has(w)).length / rawQuery.length);
     // Plats composés et produits industriels : rarement l'ingrédient brut voulu.
@@ -121,10 +132,10 @@ export function searchCiqual(query, limit = CANDIDATES_PER_LINE) {
 const MATCH_SYSTEM = `Tu prépares le calcul nutritionnel d'une recette. Pour chaque ligne d'ingrédient, tu reçois des aliments candidats de la table CIQUAL (ANSES), sous la forme "code | nom".
 
 Pour chaque ligne :
-1. **ciqual_code** — Choisis le candidat qui correspond le mieux à l'ingrédient TEL QU'IL ENTRE dans la recette (avant cuisson) : légume ou viande « cru(e) », pâtes/riz « secs, crus », farine, lait « demi-écrémé » si non précisé, beurre « doux » par défaut, etc. Si seule la version cuite existe (pâtes, riz, semoule…), choisis-la et donne le poids CUIT (pâtes et riz secs × 2,5 ; semoule × 2). Un candidat proche vaut mieux que rien (« courgette jaune » → courgette crue). Si aucun candidat ne convient vraiment (ex. levure chimique face à des levures de bière), réponds null.
-2. **grams** — Poids total en grammes de la ligne telle qu'écrite. Repères : 1 œuf ≈ 55 g ; 1 cuillère à soupe ≈ 15 g de liquide ou de sucre, 10 g d'huile, 8 g de farine ; 1 cuillère à café ≈ un tiers de la cuillère à soupe ; 1 pincée ≈ 0,5 g ; 1 gousse d'ail ≈ 5 g ; 1 oignon ≈ 100 g ; 1 cl = 10 g pour l'eau/le lait. Si la quantité est absente (« sel », « poivre à volonté », « huile pour la cuisson »), estime une quantité réaliste pour la recette entière. Pour l'eau de cuisson des pâtes ou une huile de friture non absorbée, mets 0.
+1. **ciqual_code** — Choisis le candidat qui correspond le mieux à l'ingrédient TEL QU'IL ENTRE dans la recette, AVANT cuisson. Même si la recette le fait rôtir, griller ou cuire (« courgettes rôties », « poulet grillé »), prends la version CRUE quand elle est proposée : le calcul se fait sur les poids crus. Donc légume ou viande « cru(e) », pâtes/riz « secs, crus », farine, lait « demi-écrémé » si non précisé, beurre « doux » par défaut, etc. Si seule la version cuite existe (pâtes, riz, semoule…), choisis-la et donne le poids CUIT (pâtes et riz secs × 2,5 ; semoule × 2). Un candidat proche vaut mieux que rien (« courgette jaune » → courgette crue). Si aucun candidat ne convient vraiment (ex. levure chimique face à des levures de bière), réponds null.
+2. **grams** — Poids total en grammes de la ligne telle qu'écrite. Repères : 1 œuf ≈ 55 g ; 1 cuillère à soupe ≈ 15 g de liquide ou de sucre, 10 g d'huile, 8 g de farine ; 1 cuillère à café ≈ un tiers de la cuillère à soupe ; 1 pincée ≈ 0,5 g ; 1 gousse d'ail ≈ 5 g ; 1 cl = 10 g pour l'eau/le lait. Pièces (poids brut moyen) : oignon 100 g, échalote 30 g, courgette 200 g, aubergine 300 g, tomate 120 g, carotte 100 g, poireau 150 g, pomme de terre 150 g, poivron 150 g, citron 100 g (jus seul 40 g), pomme 150 g, banane 120 g, avocat 150 g, blanc de poulet 150 g. Formats du commerce : bloc de feta 200 g, boule de mozzarella 125 g, pot de yaourt 125 g (yaourt à la grecque 150 g), brique de crème 200 g, boîte de conserve 400 g (240 g égouttée), petite boîte de concentré de tomate 70 g, plaquette de beurre 250 g, sachet de levure 11 g, sachet de sucre vanillé 7,5 g, pâte feuilletée/brisée 230 g, tablette de chocolat 200 g. Si la quantité est absente (« sel », « poivre à volonté », « huile pour la cuisson »), estime une quantité réaliste pour la recette entière. Pour l'eau de cuisson des pâtes ou une huile de friture non absorbée, mets 0.
 
-Puis **servings_estimate** : si le nombre de portions n'est pas fourni, estime-le d'après les quantités totales (≈ 350-450 g par portion de plat, 100-150 g par part de dessert). S'il est fourni, recopie-le.
+Puis **servings_estimate** : si le nombre de portions n'est pas fourni, estime-le d'après les quantités totales (≈ 350-450 g par portion de plat complet, 200-250 g par portion d'accompagnement ou d'entrée, 100-150 g par part de dessert). S'il est fourni, recopie-le.
 
 Appelle TOUJOURS le tool "save_nutrition_match".`;
 

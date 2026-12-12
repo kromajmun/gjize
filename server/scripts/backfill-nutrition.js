@@ -8,6 +8,8 @@
 //   node scripts/backfill-nutrition.js --all      → recalcule toutes les recettes
 //   node scripts/backfill-nutrition.js --dry-run  → affiche sans écrire en base
 //   node scripts/backfill-nutrition.js --limit=3  → n'en traite que 3
+//   node scripts/backfill-nutrition.js --match=courgette → recettes dont le titre contient ce texte
+//   node scripts/backfill-nutrition.js --recheck  → recettes dont un ingrédient n'avait pas été reconnu
 
 import 'dotenv/config';
 import { getSupabase, getKnownCiqualCodes, saveRecipeNutrition } from '../src/db/supabase.js';
@@ -16,7 +18,9 @@ import { config } from '../src/config.js';
 import { confirmRun, printCostSummary } from './lib/confirm.js';
 
 const ALL = process.argv.includes('--all');
+const RECHECK = process.argv.includes('--recheck');
 const DRY_RUN = process.argv.includes('--dry-run');
+const MATCH = process.argv.find((a) => a.startsWith('--match='))?.slice('--match='.length) || null;
 const LIMIT = Number(process.argv.find((a) => a.startsWith('--limit='))?.split('=')[1]) || null;
 const supabase = getSupabase();
 if (!supabase) {
@@ -24,10 +28,16 @@ if (!supabase) {
   process.exit(1);
 }
 
-let query = supabase.from('recipes').select('id, title, servings, meal_type, ingredients').order('created_at');
-if (!ALL) query = query.is('nutrition_facts', null);
+let query = supabase.from('recipes').select('id, title, servings, meal_type, ingredients, nutrition_facts').order('created_at');
+if (!ALL && !RECHECK) query = query.is('nutrition_facts', null);
+if (MATCH) query = query.ilike('title', `%${MATCH}%`);
 if (LIMIT) query = query.limit(LIMIT);
-const { data: recipes, error } = await query;
+const { data: rows, error } = await query;
+// --recheck : seulement les recettes déjà calculées dont une ligne pesée n'a
+// trouvé aucun aliment (utile après un ajout de synonymes ou d'aliments).
+const recipes = RECHECK
+  ? (rows ?? []).filter((r) => (r.nutrition_facts?.lines ?? []).some((l) => !l.ciqual_code && l.grams > 0))
+  : rows;
 if (error) {
   console.error('Erreur lecture recipes :', error.message);
   if (/nutrition_facts/.test(error.message)) {
