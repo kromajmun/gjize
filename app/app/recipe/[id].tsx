@@ -57,10 +57,21 @@ import { ShareMenu } from '../../components/ShareMenu';
 import { IconButton } from '../../components/IconButton';
 import { RecipeComments } from '../../components/RecipeComments';
 import { NutritionCard } from '../../components/NutritionCard';
-import { agree } from '../../lib/plural';
-import { airFryerEquivalent, formatDuration, highlightStep, ovenTemperatures, totalMinutesOf } from '../../lib/recipes';
+import {
+  airFryerEquivalent,
+  formatDuration,
+  formatIngredient,
+  highlightStep,
+  ovenTemperatures,
+  totalMinutesOf,
+} from '../../lib/recipes';
 import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 import { PlanRecipeModal } from '../../components/PlanRecipeModal';
+import { enterWebFullscreen } from '../../lib/fullscreen';
+
+const catRamenCook = require('../../assets/images/cat-ramen-bowl.png');
+const COOK_CAT_RATIO = 478 / 520;
+const COOK_CAT_WIDTH = 96;
 
 const MEAL_TYPE_LABEL: Record<MealType, string> = {
   plat: 'Plat',
@@ -380,6 +391,30 @@ export default function RecipeScreen() {
               ) : null}
             </View>
           )}
+
+          {recipe.steps.length > 0 ? (
+            <Pressable
+              onPress={() => {
+                // Plein écran demandé ici : le navigateur l'exige dans le tap.
+                enterWebFullscreen();
+                router.push({
+                  pathname: '/cuisine/[id]',
+                  params: servingsChoice ? { id: recipe.id, servings: String(servingsChoice) } : { id: recipe.id },
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Lancer le mode cuisine"
+              style={({ pressed }) => [styles.cookButton, pressed && styles.cookButtonPressed]}
+            >
+              {/* Le chat aux ramens dépasse du bouton, comme sur « On mange quoi ? » */}
+              <Image source={catRamenCook} style={styles.cookSticker} resizeMode="contain" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cookButtonText}>Mode cuisine</Text>
+                <Text style={styles.cookButtonSubtitle}>Une étape à la fois, minuteurs compris</Text>
+              </View>
+              <Text style={styles.cookButtonArrow}>→</Text>
+            </Pressable>
+          ) : null}
 
           <Section title="Nutrition">
             <NutritionCard recipe={recipe} />
@@ -737,45 +772,6 @@ function StepperButton({
   );
 }
 
-/** Arrondi lisible d'une quantité mise à l'échelle : 1,5 · 12 · 135 · 1 250. */
-const roundQty = (q: number) => {
-  if (q >= 100) return Math.round(q / 5) * 5;
-  if (q >= 10) return Math.round(q);
-  if (q >= 1) return Math.round(q * 4) / 4;
-  return Math.round(q * 100) / 100;
-};
-
-const METRIC_UNIT = /^(m?g|kg|[mcd]?l)$/i;
-const FRACTIONS: Record<string, string> = { '0.25': '¼', '0.5': '½', '0.75': '¾' };
-const formatDecimal = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
-/** Hors grammes / litres, « ¼ oignon » ou « 1 ½ c. à soupe » se lisent mieux qu'un décimal. */
-const formatFraction = (v: number) => {
-  const whole = Math.floor(v);
-  const frac = FRACTIONS[String(Math.round((v - whole) * 100) / 100)];
-  if (!frac) return formatDecimal(v);
-  return whole > 0 ? `${whole} ${frac}` : frac;
-};
-
-/**
- * Quantité affichée et nom accordé. « pièce » n'apporte rien devant le nom :
- * « 2 jaunes d'œuf » plutôt que « 2 pièce jaunes d'œuf ». Le nombre s'accorde
- * sur l'unité quand c'est un mot (« 2 gousses »), sinon sur le nom (« 1 œuf »).
- */
-const formatIngredient = (
-  quantity: number | null | undefined,
-  rawUnit: string | null | undefined,
-  name: string,
-  factor = 1,
-): { qty: string; name: string } => {
-  const unit = (rawUnit && /^pi[eè]ces?$/i.test(rawUnit.trim()) ? '' : rawUnit?.trim()) ?? '';
-  if (quantity == null) return { qty: unit, name };
-  const value = factor === 1 ? quantity : roundQty(quantity * factor);
-  if (METRIC_UNIT.test(unit)) return { qty: `${formatDecimal(value)} ${unit}`, name };
-  const number = formatFraction(value);
-  if (!unit) return { qty: number, name: agree(name, value) };
-  return { qty: `${number} ${agree(unit, value)}`, name };
-};
-
 /** Ingrédient non relié au catalogue : toute la ligne coche / décoche. */
 function IngredientRow({
   ingredient,
@@ -1070,6 +1066,31 @@ const styles = StyleSheet.create({
   },
   stepText: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.text, lineHeight: 22 },
   stepStrong: { fontFamily: fonts.semibold, color: colors.accent },
+  cookButton: {
+    // Place pour la tête du chat qui dépasse au-dessus du bouton (≈ 28 px), plus un peu d'air.
+    marginTop: spacing.lg + 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.lg + 2,
+    paddingRight: spacing.xl,
+    paddingLeft: COOK_CAT_WIDTH + spacing.lg * 2,
+    borderRadius: radii.md,
+    backgroundColor: colors.accent,
+    ...shadows.button,
+  },
+  cookButtonPressed: { transform: [{ translateY: 3 }], boxShadow: `0px 1px 0px ${colors.text}` },
+  cookSticker: {
+    position: 'absolute',
+    left: spacing.lg,
+    bottom: 6,
+    width: COOK_CAT_WIDTH,
+    height: COOK_CAT_WIDTH / COOK_CAT_RATIO,
+    transform: [{ rotate: '-6deg' }],
+  },
+  cookButtonText: { fontFamily: fonts.display, fontSize: 22, color: colors.onAccent, letterSpacing: -0.3 },
+  cookButtonSubtitle: { fontFamily: fonts.medium, fontSize: 13, color: colors.accentMuted, marginTop: 1 },
+  cookButtonArrow: { fontFamily: fonts.display, fontSize: 22, color: colors.onAccent },
   stepsEmpty: { fontFamily: fonts.regular, fontSize: 15, color: colors.textMuted, lineHeight: 22, fontStyle: 'italic' },
   toast: {
     position: 'absolute',

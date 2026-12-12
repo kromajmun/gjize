@@ -26,6 +26,7 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Planning des repas (accueil calendrier semaine/mois, midi/soir) | ✅ V2.0 — table `meal_plans` |
 | Fiche recette : four, partage, classement en icônes, cases à cocher, commentaires | ✅ V2.3 — table `recipe_comments` |
 | Valeurs nutritionnelles estimées (kcal, protéines / portion, Nutri-Score 2023) — table CIQUAL 2025 | ✅ V2.4 — `recipes.nutrition_facts`, `ingredients.ciqual_code` |
+| Mode cuisine (une étape à la fois, écran allumé via expo-keep-awake, minuteurs d'un tap, ingrédients de l'étape) | ✅ V2.5 — route `cuisine/[id]` |
 | Test sur Instagram | ⏳ |
 
 ---

@@ -477,3 +477,53 @@ export function HourglassIcon({ size = 18, color, strokeWidth = 2 }: IconProps) 
     </Svg>
   );
 }
+
+export function CloseIcon({ size = 20, color, strokeWidth = 2.4 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round">
+      <Path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  );
+}
+
+export function ChevronLeftIcon({ size = 20, color, strokeWidth = 2.6 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M15 5l-7 7 7 7" />
+    </Svg>
+  );
+}
+
+export function ChevronRightIcon({ size = 20, color, strokeWidth = 2.6 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M9 5l7 7-7 7" />
+    </Svg>
+  );
+}
+
+/** Minuteur de cuisine (chrono à bouton). */
+export function TimerIcon({ size = 18, color, strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx={12} cy={13.5} r={7.5} />
+      <Path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.2-1.2" />
+    </Svg>
+  );
+}
+
+export function PauseIcon({ size = 18, color, strokeWidth = 2.6 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round">
+      <Path d="M9 6v12M15 6v12" />
+    </Svg>
+  );
+}
+
+export function PlayIcon({ size = 18, color }: IconProps) {
+  return (
+    <Svg {...base(size)}>
+      <Path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill={color} />
+    </Svg>
+  );
+}

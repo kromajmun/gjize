@@ -177,3 +177,12 @@ const FALLBACK = ['🥄', '🍴', '✨'];
 export function getIngredientEmojis(name: string): string[] {
   return lookupIngredient(EMOJIS, name) ?? FALLBACK;
 }
+
+/** Emoji principal d'un ingrédient d'après le premier de ses noms reconnu (brut, catalogue…). */
+export function ingredientEmoji(names: (string | null | undefined)[]): string {
+  for (const n of names) {
+    const found = n ? lookupIngredient(EMOJIS, n) : undefined;
+    if (found) return found[0];
+  }
+  return FALLBACK[0];
+}
