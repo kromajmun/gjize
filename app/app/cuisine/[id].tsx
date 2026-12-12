@@ -349,9 +349,10 @@ export default function CookModeScreen() {
 
         <View style={styles.scroll} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.body}>
+          <Animated.View style={{ gap: spacing.xxl, transform: [{ translateX: slide }] }}>
           {/* Numéro d'étape géant en filigrane, derrière le texte */}
           <Text
-            style={[styles.ghost, { fontSize: ghostSize, lineHeight: ghostSize }]}
+            style={[styles.ghost, { fontSize: ghostSize, lineHeight: ghostSize, top: -Math.round(ghostSize * 0.45) }]}
             aria-hidden
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
@@ -359,7 +360,6 @@ export default function CookModeScreen() {
           >
             {String(index + 1).padStart(2, '0')}
           </Text>
-          <Animated.View style={{ gap: spacing.xxl, transform: [{ translateX: slide }] }}>
           <Text style={[styles.stepText, { fontSize: stepSize, lineHeight: Math.round(stepSize * 1.45) }]}>
             {parts.map((part, j) => {
               const seconds = part.strong ? durationSeconds(part.text) : null;
@@ -769,10 +769,10 @@ const styles = StyleSheet.create({
   dotCurrent: { backgroundColor: colors.accent },
   // Le filigrane ne doit jamais élargir la zone : sinon le navigateur la fait défiler de côté.
   scroll: { flex: 1, overflow: 'hidden' },
-  body: { paddingTop: spacing.xxl + spacing.lg, paddingBottom: spacing.xl },
+  // Consigne centrée sur l'écran, dans les deux sens ; une longue étape défile depuis le haut.
+  body: { flexGrow: 1, justifyContent: 'center', paddingTop: spacing.xxl + spacing.lg, paddingBottom: spacing.xl },
   ghost: {
     position: 'absolute',
-    top: -spacing.md,
     right: 0,
     fontFamily: fonts.display,
     // Plus pâle que le rose poudré des pastilles : le chiffre reste un fond,
@@ -780,7 +780,7 @@ const styles = StyleSheet.create({
     color: '#FCE6E9',
     letterSpacing: -8,
   },
-  stepText: { fontFamily: fonts.medium, color: colors.text },
+  stepText: { fontFamily: fonts.medium, color: colors.text, textAlign: 'center' },
   stepStrong: { fontFamily: fonts.bold, color: colors.accent },
   stepIngredient: { fontFamily: fonts.semibold, color: colors.accent },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.lg, rowGap: spacing.xl },
