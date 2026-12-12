@@ -8,7 +8,7 @@ import { colors, fonts } from '../../lib/theme';
 const TABS: Record<string, { label: string; image: ImageSourcePropType }> = {
   index: { label: 'Accueil', image: require('../../assets/tabs/accueil.png') },
   recherche: { label: 'Recettes', image: require('../../assets/tabs/recettes.png') },
-  planning: { label: 'Planning', image: require('../../assets/tabs/planning.png') },
+  planning: { label: 'Menus', image: require('../../assets/tabs/planning.png') },
   ingredients: { label: 'Ingrédients', image: require('../../assets/tabs/ingredients.png') },
 };
 
@@ -59,7 +59,7 @@ export default function TabsLayout() {
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
       <Tabs.Screen name="index" options={{ title: 'Accueil' }} />
       <Tabs.Screen name="recherche" options={{ title: 'Recettes' }} />
-      <Tabs.Screen name="planning" options={{ title: 'Planning' }} />
+      <Tabs.Screen name="planning" options={{ title: 'Menus' }} />
       <Tabs.Screen name="ingredients" options={{ title: 'Ingrédients' }} />
     </Tabs>
   );

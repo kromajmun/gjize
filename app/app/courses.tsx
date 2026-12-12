@@ -171,7 +171,7 @@ function ListBody({ list, week, from }: { list: ShoppingList; week: string; from
         <View style={styles.empty}>
           <Image source={catEmpty} style={styles.emptyCat} resizeMode="contain" />
           <Text style={styles.emptyTitle}>Rien de planifié {periodLabel(list.from, list.to)}</Text>
-          <Text style={styles.emptyText}>Ajoute des recettes au planning : leurs ingrédients arriveront ici, rangés par rayon.</Text>
+          <Text style={styles.emptyText}>Ajoute des recettes à tes menus : leurs ingrédients arriveront ici, rangés par rayon.</Text>
         </View>
         <ExtrasCard list={list} onAdd={(l) => addExtra.mutate(l)} onToggle={(e) => toggleExtra.mutate(e)} onDelete={(id) => deleteExtra.mutate(id)} />
       </ScrollView>

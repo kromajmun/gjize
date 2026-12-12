@@ -17,7 +17,7 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Base de données Supabase | ✅ Schéma appliqué, persistance OK |
 | App Expo (iOS / Android / Web) | ✅ Code prêt |
 | App Android standalone (APK via EAS) | 🔧 En cours — eas.json configuré, build à lancer |
-| App Web responsive (Railway) | ✅ Live, SPA mode |
+| App Web responsive (Railway) | ✅ Live sur `gjize-web-production.up.railway.app`, SPA mode |
 | Catégorisation (meal_type auto + status manuel) | ✅ V1.1 |
 | Catalogue ingrédients normalisé (recherche, regroupement) | ✅ V1.2 |
 | Filtres + tri + recherche sur la liste de recettes | ✅ V1.3 |

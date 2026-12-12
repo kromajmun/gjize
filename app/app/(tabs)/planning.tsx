@@ -199,7 +199,7 @@ export default function PlanningScreen() {
 
         {error && (
           <View style={styles.errorBox}>
-            <Text style={styles.errorTitle}>Impossible de charger le planning</Text>
+            <Text style={styles.errorTitle}>Impossible de charger les menus</Text>
             <Text style={styles.errorText}>{(error as Error).message}</Text>
           </View>
         )}
