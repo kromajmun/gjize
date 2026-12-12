@@ -1,8 +1,10 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   FlatList,
   Image,
   Modal,
@@ -420,13 +422,7 @@ export default function SearchScreen() {
           />
         )}
       />
-      <Pressable
-        onPress={() => router.push('/import')}
-        style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
-      >
-        <PlusIcon color={colors.text} />
-        <Text style={styles.fabText}>Importer</Text>
-      </Pressable>
+      <ImportFab onPress={() => router.push('/import')} />
       <FilterPanel
         visible={panelOpen}
         filters={filters}
@@ -736,6 +732,51 @@ function RecipeCard({
           ) : null}
         </View>
       </View>
+    </Pressable>
+  );
+}
+
+// Largeur max du libellé « Importer » quand le bouton est déplié.
+const FAB_LABEL_WIDTH = 84;
+
+/**
+ * Bouton rond « + » qui se déplie en « + Importer » au survol (ou au focus
+ * clavier). Sur mobile, pas de survol : il reste un simple « + ».
+ */
+function ImportFab({ onPress }: { onPress: () => void }) {
+  const open = useRef(new Animated.Value(0)).current;
+  const animate = (to: number) =>
+    Animated.timing(open, {
+      toValue: to,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onHoverIn={() => animate(1)}
+      onHoverOut={() => animate(0)}
+      onFocus={() => animate(1)}
+      onBlur={() => animate(0)}
+      accessibilityRole="button"
+      accessibilityLabel="Importer une recette"
+      style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
+    >
+      <PlusIcon color={colors.text} size={22} />
+      <Animated.View
+        style={{
+          overflow: 'hidden',
+          maxWidth: open.interpolate({ inputRange: [0, 1], outputRange: [0, FAB_LABEL_WIDTH] }),
+          marginLeft: open.interpolate({ inputRange: [0, 1], outputRange: [0, spacing.sm] }),
+          opacity: open,
+        }}
+      >
+        <Text style={styles.fabText} numberOfLines={1}>
+          Importer
+        </Text>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -1180,11 +1221,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.pop,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.xl,
-    paddingVertical: 15,
+    // 22 (icône) + 2 × 17 = 56 : un rond parfait quand le bouton est replié.
+    height: 56,
+    minWidth: 56,
+    paddingHorizontal: 17,
     borderRadius: radii.pill,
-    gap: spacing.sm,
     ...shadows.pop,
     zIndex: 10,
   },
