@@ -5,6 +5,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  GestureResponderEvent,
+  Animated,
+  Easing,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { api, Recipe } from '../../lib/api';
 import {
   durationSeconds,
@@ -49,6 +54,10 @@ type Timer = {
 
 const remainingOf = (t: Timer, now: number) => (t.endsAt ? Math.max(0, (t.endsAt - now) / 1000) : t.left);
 
+const catBonAppetit = require('../../assets/images/cat-bon-appetit.png');
+const CAT_RATIO = 448 / 640;
+const NATIVE_DRIVER = Platform.OS !== 'web';
+
 export default function CookModeScreen() {
   const { id, servings: servingsParam } = useLocalSearchParams<{ id: string; servings?: string }>();
   const router = useRouter();
@@ -61,6 +70,7 @@ export default function CookModeScreen() {
   });
 
   const [index, setIndex] = useState(0);
+  const [finished, setFinished] = useState(false);
   const [timers, setTimers] = useState<Timer[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -76,18 +86,65 @@ export default function CookModeScreen() {
     else router.replace(`/recipe/${id}`);
   }, [router, id]);
   const goTo = useCallback((i: number) => setIndex(Math.min(last, Math.max(0, i))), [last]);
+  // Avancer : étape suivante, ou écran de fin après la dernière.
+  const next = useCallback(() => {
+    if (index >= last) setFinished(true);
+    else setIndex(index + 1);
+  }, [index, last]);
+  const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
+
+  // Glisser vers la gauche = étape suivante, vers la droite = précédente : plus
+  // facile qu'un bouton à viser avec les mains prises. Seul un geste nettement
+  // horizontal compte, pour laisser le défilement vertical tranquille. Écouter
+  // le début et la fin du toucher suffit, sans disputer le geste au défilement.
+  const touchStart = useRef<{ x: number; y: number; t: number } | null>(null);
+  // Position du doigt qui vient de bouger (changedTouches : seule source fiable en fin de geste, sur le web aussi).
+  const touchPoint = (e: GestureResponderEvent) => {
+    const t = e.nativeEvent.changedTouches?.[0] ?? e.nativeEvent;
+    return { x: t.pageX, y: t.pageY };
+  };
+  const onTouchStart = (e: GestureResponderEvent) => {
+    touchStart.current = { ...touchPoint(e), t: Date.now() };
+  };
+  const onTouchEnd = (e: GestureResponderEvent) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+    const end = touchPoint(e);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const fast = Date.now() - start.t < 300;
+    if (Math.abs(dx) < (fast ? 30 : 60) || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0) next();
+    else prev();
+  };
+
+  // Petite glissade du texte à chaque changement d'étape, dans le sens du geste.
+  const slide = useRef(new Animated.Value(0)).current;
+  const prevIndex = useRef(index);
+  useEffect(() => {
+    if (prevIndex.current === index) return;
+    slide.setValue(index > prevIndex.current ? 40 : -40);
+    prevIndex.current = index;
+    Animated.timing(slide, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE_DRIVER }).start();
+  }, [index, slide]);
+  // Une glissade interrompue par l'écran de fin resterait figée en cours de route.
+  useEffect(() => {
+    slide.stopAnimation();
+    slide.setValue(0);
+  }, [finished, slide]);
 
   // Clavier (web / tablette) : ← → pour changer d'étape, Échap pour quitter.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') setIndex((i) => Math.min(last, i + 1));
-      else if (e.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1));
+      if (e.key === 'ArrowRight' || e.key === ' ') next();
+      else if (e.key === 'ArrowLeft') prev();
       else if (e.key === 'Escape') exit();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [last, exit]);
+  }, [next, prev, exit]);
 
   // Horloge des minuteurs : ne tourne que si l'un d'eux décompte. Les minuteurs
   // gardent leur heure de fin, donc rien ne dérive si l'app passe en arrière-plan.
@@ -192,6 +249,42 @@ export default function CookModeScreen() {
     );
   }
 
+  const timerCards =
+    timers.length > 0 ? (
+      <View style={styles.timers}>
+        {timers.map((t) => (
+          <TimerCard
+            key={t.key}
+            timer={t}
+            remaining={remainingOf(t, now)}
+            onToggle={() => togglePause(t.key)}
+            onAddMinute={() => addMinute(t.key)}
+            onRemove={() => removeTimer(t.key)}
+            onGoToStep={() => {
+              setFinished(false);
+              goTo(t.step);
+            }}
+          />
+        ))}
+      </View>
+    ) : null;
+
+  if (finished) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar hidden />
+        <FinishScreen
+          title={recipe.title}
+          wide={wide}
+          timers={timerCards}
+          onBack={() => setFinished(false)}
+          onExit={exit}
+        />
+        <Confetti />
+      </SafeAreaView>
+    );
+  }
+
   const parts = highlightStep(step);
   const stepSize = wide ? 38 : 29;
   const ghostSize = wide ? 260 : 190;
@@ -254,6 +347,7 @@ export default function CookModeScreen() {
           <View style={styles.iconButton} />
         </View>
 
+        <View style={styles.scroll} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.body}>
           {/* Numéro d'étape géant en filigrane, derrière le texte */}
           <Text
@@ -265,7 +359,8 @@ export default function CookModeScreen() {
           >
             {String(index + 1).padStart(2, '0')}
           </Text>
-          <Text style={[styles.stepText, { fontSize: stepSize, lineHeight: Math.round(stepSize * 1.4) }]}>
+          <Animated.View style={{ gap: spacing.xxl, transform: [{ translateX: slide }] }}>
+          <Text style={[styles.stepText, { fontSize: stepSize, lineHeight: Math.round(stepSize * 1.45) }]}>
             {parts.map((part, j) => {
               const seconds = part.strong ? durationSeconds(part.text) : null;
               if (seconds) {
@@ -309,52 +404,183 @@ export default function CookModeScreen() {
               ))}
             </View>
           ) : null}
+          </Animated.View>
         </ScrollView>
+        </View>
 
-        {timers.length > 0 ? (
-          <View style={styles.timers}>
-            {timers.map((t) => (
-              <TimerCard
-                key={t.key}
-                timer={t}
-                remaining={remainingOf(t, now)}
-                onToggle={() => togglePause(t.key)}
-                onAddMinute={() => addMinute(t.key)}
-                onRemove={() => removeTimer(t.key)}
-                onGoToStep={() => goTo(t.step)}
-              />
-            ))}
-          </View>
-        ) : null}
+        {timerCards}
+
+        {index === 0 ? <Text style={styles.swipeHint}>Astuce : glisse vers la gauche pour passer à la suite</Text> : null}
 
         <View style={styles.nav}>
           <Pressable
-            onPress={() => goTo(index - 1)}
+            onPress={prev}
             disabled={index === 0}
             accessibilityRole="button"
             accessibilityLabel="Étape précédente"
-            style={({ pressed }) => [
-              styles.navButton,
-              styles.navSecondary,
-              index === 0 && { opacity: 0.35 },
-              pressed && styles.navPressed,
-            ]}
+            style={({ pressed }) => [styles.navBack, index === 0 && { opacity: 0.35 }, pressed && styles.navPressed]}
           >
-            <ChevronLeftIcon color={colors.accent} size={22} />
-            <Text style={styles.navSecondaryText}>Précédente</Text>
+            <ChevronLeftIcon color={colors.accent} size={28} />
           </Pressable>
           <Pressable
-            onPress={() => (index === last ? exit() : goTo(index + 1))}
+            onPress={next}
             accessibilityRole="button"
-            accessibilityLabel={index === last ? 'Terminer' : 'Étape suivante'}
-            style={({ pressed }) => [styles.navButton, styles.navPrimary, pressed && styles.navPressed]}
+            accessibilityLabel={index === last ? 'Terminer la recette' : 'Étape suivante'}
+            style={({ pressed }) => [styles.navNext, pressed && styles.navPressed]}
           >
-            <Text style={styles.navPrimaryText}>{index === last ? 'Terminé !' : 'Suivante'}</Text>
-            {index === last ? null : <ChevronRightIcon color={colors.onAccent} size={22} />}
+            <Text style={styles.navNextText}>{index === last ? 'Terminé !' : 'Suivante'}</Text>
+            {index === last ? <Text style={styles.navNextText}>🎉</Text> : <ChevronRightIcon color={colors.onAccent} size={28} />}
           </Pressable>
         </View>
       </View>
     </SafeAreaView>
+  );
+}
+
+/** Fin de recette : confettis, chat qui attaque son bol et « Bon appétit ! ». */
+function FinishScreen({
+  title,
+  wide,
+  timers,
+  onBack,
+  onExit,
+}: {
+  title: string;
+  wide: boolean;
+  timers: React.ReactNode;
+  onBack: () => void;
+  onExit: () => void;
+}) {
+  const pop = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Vibration.vibrate(80);
+    Animated.spring(pop, { toValue: 1, friction: 5, tension: 70, useNativeDriver: NATIVE_DRIVER }).start();
+  }, [pop]);
+  const catSize = wide ? 340 : 260;
+  return (
+    <View style={[styles.inner, wide && styles.innerWide, { justifyContent: 'space-between' }]}>
+      <View style={styles.finishBody}>
+        <Animated.View
+          style={{
+            opacity: pop,
+            transform: [
+              { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
+              { rotate: pop.interpolate({ inputRange: [0, 1], outputRange: ['-12deg', '-4deg'] }) },
+            ],
+          }}
+        >
+          <Image source={catBonAppetit} style={{ width: catSize * CAT_RATIO, height: catSize }} resizeMode="contain" />
+        </Animated.View>
+        <Text style={[styles.finishTitle, wide && { fontSize: 64, lineHeight: 70 }]}>Bon appétit !</Text>
+        <Text style={styles.finishSubtitle} numberOfLines={4}>
+          <Text style={styles.finishRecipe}>{title}</Text>
+          {'\n'}C'est prêt, il ne reste plus qu'à passer à table.
+        </Text>
+      </View>
+      {timers}
+      <View style={{ gap: spacing.md }}>
+        <Pressable
+          onPress={onExit}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.navNext, { flex: 0 }, pressed && styles.navPressed]}
+        >
+          <Text style={styles.navNextText}>Revenir à la recette</Text>
+        </Pressable>
+        <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" style={styles.finishLink}>
+          <Text style={styles.finishLinkText}>Revoir les étapes</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const CONFETTI_COLORS = ['#9B3FB5', '#B9A3F7', '#17B3B8', '#13CFF2', '#F7A400', '#0E9F6E', '#3E5DBF', '#E61E7F'];
+
+// Formes dessinées dans un carré de 40 : serpentins, vagues, arcs, bâtonnets et pastilles.
+type ConfettiShape = 'squiggle' | 'wave' | 'arc' | 'stick' | 'dot';
+const SHAPES: ConfettiShape[] = ['squiggle', 'squiggle', 'wave', 'wave', 'arc', 'stick', 'stick', 'dot'];
+const SHAPE_PATHS: Record<Exclude<ConfettiShape, 'dot'>, string> = {
+  squiggle: 'M26 6 C12 6 12 18 20 20 C28 22 28 34 14 34',
+  wave: 'M4 22 Q9 12 14 22 T24 22 T34 22',
+  arc: 'M28 10 A10 10 0 1 0 28 30',
+  stick: 'M14 26 L26 14',
+};
+
+function ConfettiPiece({ shape, color, size }: { shape: ConfettiShape; color: string; size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 40 40">
+      {shape === 'dot' ? (
+        <Circle cx={20} cy={20} r={6} fill={color} />
+      ) : (
+        <Path d={SHAPE_PATHS[shape]} stroke={color} strokeWidth={6} strokeLinecap="round" fill="none" />
+      )}
+    </Svg>
+  );
+}
+
+/**
+ * Pluie de serpentins jouée une fois : ils partent tous du haut, répartis sur
+ * toute la largeur, et tombent jusqu'en bas de l'écran sans bloquer les taps.
+ */
+function Confetti({ count = 60 }: { count?: number }) {
+  const { width, height } = useWindowDimensions();
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        // Réparti par tranches pour couvrir toute la largeur, avec un peu de hasard.
+        x: ((i + Math.random()) / count) * width - 20,
+        drift: (Math.random() - 0.5) * 80,
+        delay: Math.random() * 900,
+        duration: 2800 + Math.random() * 1800,
+        spin: (Math.random() < 0.5 ? -1 : 1) * (180 + Math.random() * 360),
+        size: 30 + Math.random() * 18,
+        shape: SHAPES[Math.floor(Math.random() * SHAPES.length)],
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        progress: new Animated.Value(0),
+      })),
+    // Une seule pluie par ouverture de l'écran de fin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  useEffect(() => {
+    Animated.parallel(
+      pieces.map((p) =>
+        Animated.timing(p.progress, {
+          toValue: 1,
+          duration: p.duration,
+          delay: p.delay,
+          easing: Easing.linear,
+          useNativeDriver: NATIVE_DRIVER,
+        }),
+      ),
+    ).start();
+  }, [pieces]);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', zIndex: 10 }]}>
+      {pieces.map((p, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            position: 'absolute',
+            left: p.x,
+            top: -p.size,
+            opacity: p.progress.interpolate({ inputRange: [0, 0.9, 1], outputRange: [1, 1, 0] }),
+            transform: [
+              { translateY: p.progress.interpolate({ inputRange: [0, 1], outputRange: [0, height + p.size * 2] }) },
+              {
+                translateX: p.progress.interpolate({
+                  inputRange: [0, 0.33, 0.66, 1],
+                  outputRange: [0, p.drift, -p.drift * 0.5, p.drift * 0.3],
+                }),
+              },
+              { rotate: p.progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${p.spin}deg`] }) },
+            ],
+          }}
+        >
+          <ConfettiPiece shape={p.shape} color={p.color} size={p.size} />
+        </Animated.View>
+      ))}
+    </View>
   );
 }
 
@@ -533,7 +759,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xl, backgroundColor: colors.bg },
   emptyText: { fontFamily: fonts.medium, fontSize: 18, color: colors.textMuted, textAlign: 'center' },
-  inner: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, gap: spacing.md },
+  inner: { flex: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.lg, gap: spacing.lg },
   innerWide: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: spacing.xl },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginHorizontal: -spacing.sm },
   iconButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -543,7 +769,7 @@ const styles = StyleSheet.create({
   dotCurrent: { backgroundColor: colors.accent },
   // Le filigrane ne doit jamais élargir la zone : sinon le navigateur la fait défiler de côté.
   scroll: { flex: 1, overflow: 'hidden' },
-  body: { paddingTop: spacing.xl, paddingBottom: spacing.lg, gap: spacing.lg },
+  body: { paddingTop: spacing.xxl + spacing.lg, paddingBottom: spacing.xl },
   ghost: {
     position: 'absolute',
     top: -spacing.md,
@@ -557,7 +783,7 @@ const styles = StyleSheet.create({
   stepText: { fontFamily: fonts.medium, color: colors.text },
   stepStrong: { fontFamily: fonts.bold, color: colors.accent },
   stepIngredient: { fontFamily: fonts.semibold, color: colors.accent },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.md },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.lg, rowGap: spacing.xl },
   tile: { width: 92, alignItems: 'center', gap: 2 },
   tileCircle: {
     width: 64,
@@ -609,9 +835,9 @@ const styles = StyleSheet.create({
   },
   timerActionInverted: { backgroundColor: 'rgba(255,255,255,0.22)' },
   timerPlus: { fontFamily: fonts.bold, fontSize: 15 },
-  nav: { flexDirection: 'row', gap: spacing.md },
+  swipeHint: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginBottom: -spacing.xs },
+  nav: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.md },
   navButton: {
-    flex: 1,
     minHeight: 64,
     borderRadius: radii.pill,
     flexDirection: 'row',
@@ -619,9 +845,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  navSecondary: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
-  navPrimary: { flex: 1.4, backgroundColor: colors.accent, ...shadows.button },
-  navPressed: { transform: [{ translateY: 2 }], boxShadow: 'none' },
-  navSecondaryText: { fontFamily: fonts.bold, fontSize: 18, color: colors.accent },
+  navPrimary: { backgroundColor: colors.accent, ...shadows.button },
   navPrimaryText: { fontFamily: fonts.bold, fontSize: 18, color: colors.onAccent },
+  // Précédente : simple rond. Suivante : grosse cible, facile à toucher du bout du coude.
+  navBack: {
+    width: 80,
+    minHeight: 80,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  navNext: {
+    flex: 1,
+    minHeight: 80,
+    borderRadius: radii.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.accent,
+    ...shadows.button,
+  },
+  navNextText: { fontFamily: fonts.bold, fontSize: 22, color: colors.onAccent },
+  navPressed: { transform: [{ translateY: 2 }], boxShadow: 'none' },
+  finishBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  finishTitle: { fontFamily: fonts.display, fontSize: 48, lineHeight: 54, color: colors.accent, textAlign: 'center' },
+  finishSubtitle: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, color: colors.textMuted, textAlign: 'center', maxWidth: 320 },
+  finishRecipe: { fontFamily: fonts.bold, color: colors.text },
+  finishLink: { alignSelf: 'center', paddingVertical: spacing.xs },
+  finishLinkText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.accent, textDecorationLine: 'underline' },
 });
