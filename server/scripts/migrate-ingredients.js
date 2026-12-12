@@ -10,7 +10,8 @@
 // Usage : depuis server/ → `node scripts/migrate-ingredients.js`
 
 import 'dotenv/config';
-import Anthropic from '@anthropic-ai/sdk';
+import { createMessage } from '../src/lib/claude.js';
+import { confirmRun, printCostSummary } from './lib/confirm.js';
 import { getSupabase } from '../src/db/supabase.js';
 import { config } from '../src/config.js';
 
@@ -20,7 +21,6 @@ if (!supabase) {
   process.exit(1);
 }
 
-const anthropic = new Anthropic({ apiKey: config.anthropicApiKey });
 
 // 1. Lecture des recettes + détection de celles déjà migrées
 const { data: allRecipes, error: recErr } = await supabase
@@ -86,7 +86,9 @@ Règles :
 
 Appelle TOUJOURS le tool "normalize_ingredients" avec le mapping complet.`;
 
-const response = await anthropic.messages.create({
+// ≈ 40 tokens de sortie par nom à normaliser, au tarif Sonnet.
+await confirmRun({ count: 1, perItemUsd: 0.01 + namesArr.length * 40 * 15e-6, model: config.anthropicModel, what: 'appel' });
+const response = await createMessage('ingrédients', {
   model: config.anthropicModel,
   max_tokens: 4096,
   system: NORMALIZE_PROMPT,
@@ -191,4 +193,5 @@ for (const recipe of todo) {
 }
 
 console.log(`\nRésumé : ${migrated} recette(s) migrée(s), ${failed} en échec.`);
+printCostSummary();
 process.exit(0);

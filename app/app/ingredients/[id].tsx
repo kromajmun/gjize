@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, MealType, RecipeSummary, statusMeta } from '../../lib/api';
 import { PotIcon } from '../../components/Icons';
 import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
+import { formatDuration, totalMinutesOf } from '../../lib/recipes';
 
 const MEAL_TYPE_LABEL: Record<MealType, string> = {
   plat: 'Plat',
@@ -72,8 +73,7 @@ export default function IngredientDetailScreen() {
 }
 
 function RecipeCard({ recipe, onPress }: { recipe: RecipeSummary; onPress: () => void }) {
-  const totalMinutes =
-    (recipe.prep_time_minutes ?? 0) + (recipe.cook_time_minutes ?? 0) || null;
+  const totalMinutes = totalMinutesOf(recipe);
 
   return (
     <Pressable
@@ -120,7 +120,7 @@ function RecipeCard({ recipe, onPress }: { recipe: RecipeSummary; onPress: () =>
           {totalMinutes ? (
             <>
               <Text style={styles.cardMetaSep}>·</Text>
-              <Text style={styles.cardMetaText}>{totalMinutes} min</Text>
+              <Text style={styles.cardMetaText}>{formatDuration(totalMinutes)}</Text>
             </>
           ) : null}
           {recipe.servings ? (

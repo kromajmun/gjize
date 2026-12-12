@@ -240,3 +240,49 @@ alter table recipes add constraint recipes_nutrition_check
 alter table recipes add column if not exists is_favorite boolean not null default false;
 
 create index if not exists recipes_is_favorite_idx on recipes(is_favorite) where is_favorite;
+
+-- ----------------------------------------------------------------------------
+-- V2.3 — Commentaires sur une recette : notes libres ajoutées depuis la fiche
+-- (« moins de sucre la prochaine fois », « 25 min suffisent »…).
+-- ----------------------------------------------------------------------------
+
+create table if not exists recipe_comments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  recipe_id uuid not null references recipes(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists recipe_comments_recipe_idx on recipe_comments(recipe_id, created_at);
+
+alter table recipe_comments enable row level security;
+
+drop policy if exists "users see own recipe_comments" on recipe_comments;
+create policy "users see own recipe_comments" on recipe_comments
+  for all using (user_id is null or auth.uid() = user_id);
+
+-- ----------------------------------------------------------------------------
+-- V2.4 — Temps de repos + temps estimés.
+--   rest_time_minutes : attente passive (frigo, levée, marinade, infusion,
+--                       refroidissement) ; 0 = aucune. NULL = jamais analysé.
+--   times_estimated   : vrai si la préparation ou la cuisson a été estimée par
+--                       Claude faute d'être donnée par la source.
+-- Remplis à l'import et rattrapés par scripts/backfill-times.js.
+-- ----------------------------------------------------------------------------
+
+alter table recipes add column if not exists rest_time_minutes integer;
+alter table recipes add column if not exists times_estimated boolean not null default false;
+
+-- ----------------------------------------------------------------------------
+-- V2.4 — Valeurs nutritionnelles estimées (table CIQUAL de l'ANSES).
+--   recipes.nutrition_facts : calories/protéines par portion, valeurs pour
+--     100 g, Nutri-Score 2023, détail par ingrédient. Calculé par le serveur
+--     (src/pipeline/nutrition.js) à l'import, rattrapé par
+--     scripts/backfill-nutrition.js. NULL = pas encore calculé.
+--   ingredients.ciqual_code : aliment CIQUAL retenu pour cet ingrédient,
+--     réutilisé d'une recette à l'autre pour rester cohérent.
+-- ----------------------------------------------------------------------------
+
+alter table recipes add column if not exists nutrition_facts jsonb;
+alter table ingredients add column if not exists ciqual_code text;

@@ -51,3 +51,13 @@ export const shadows = {
   pop: { boxShadow: `0px 4px 0px ${colors.accent}` },
   soft: { boxShadow: `0px 2px 0px ${colors.border}` },
 };
+
+// Focus des champs de saisie : jamais le contour bleu du navigateur.
+//  - `bordered` : champ avec bordure → bordure bordeaux + halo rose poudré ;
+//  - `borderless` : champ sans bordure (ombre douce) → anneau bordeaux.
+// `none` est à mettre sur le TextInput lui-même pour couper l'outline web.
+export const focusRing = {
+  none: { outlineStyle: 'none' } as object,
+  bordered: { borderColor: colors.accent, boxShadow: `0px 0px 0px 3px ${colors.accentMuted}` },
+  borderless: { boxShadow: `0px 0px 0px 2px ${colors.accent}` },
+};
