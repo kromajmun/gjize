@@ -80,7 +80,12 @@ importRouter.post('/import-recipe', async (req, res) => {
     );
 
     if (!recipe.isRecipe) {
-      let reason = 'Cette vidéo ne semble pas contenir de recette de cuisine.';
+      // Cas typique : recette écrite à l'écran sur fond de musique, légende
+      // faite de hashtags. On ne lit pas les images : seules les notes peuvent
+      // sauver l'import.
+      let reason = notesArg
+        ? "Pas de recette trouvée, même avec tes notes. Recopie-y les ingrédients (avec les quantités) et les étapes pour l'importer."
+        : "Pas de recette trouvée dans ce qui est dit dans la vidéo ni dans sa description. Si la recette est écrite à l'écran, recopie les ingrédients et les étapes dans les notes pour l'importer quand même.";
       if (platform === 'web') {
         reason = 'La page ne semble pas contenir une recette de cuisine.';
       } else if (noAudio) {

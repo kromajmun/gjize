@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -11,10 +10,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
+import { CatRain } from '../components/CatRain';
+import { DotWaveLoader } from '../components/DotWaveLoader';
 import { colors, focusRing, radii, spacing, fonts, shadows } from '../lib/theme';
 import { useFocus } from '../lib/useFocus';
 
@@ -46,6 +48,10 @@ const IMPORT_STEPS_WEB = [
 
 // Couvre youtu.be, youtube.com, instagram.com (incluant sous-domaines reel/p/etc.).
 const VIDEO_URL_RE = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|instagram\.com)\//i;
+// Dimensions max de la modale (sur grand écran).
+const CARD_MAX_WIDTH = 680;
+const CARD_MAX_HEIGHT = 900;
+
 const ANY_HTTP_URL_RE = /^https?:\/\/[^\s/]+\.[^\s/]+/i;
 
 function isVideoUrl(u: string) {
@@ -61,6 +67,8 @@ export default function ImportScreen() {
   const [gifUrl, setGifUrl] = useState<string | null>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
 
   const mutation = useMutation({
     mutationFn: api.importRecipe,
@@ -100,14 +108,42 @@ export default function ImportScreen() {
 
   const isValidUrl = ANY_HTTP_URL_RE.test(trimmedUrl);
 
+  // Pendant l'import, on ne ferme pas la modale par mégarde.
+  const close = () => {
+    if (mutation.isPending) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
+  const cardStyle = {
+    width: Math.min(window.width - spacing.lg * 2, CARD_MAX_WIDTH),
+    maxHeight: Math.min(window.height - insets.top - insets.bottom - spacing.xl * 2, CARD_MAX_HEIGHT),
+  };
+
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.kav}
-      >
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[styles.overlay, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+    >
+      {/* Toucher le fond sombre ferme la modale */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer" />
+      <CatRain />
+
+      <View style={[styles.card, cardStyle]}>
+        <View style={styles.header}>
+          <Text style={styles.pageTitle}>Importer une recette</Text>
+          <Pressable
+            onPress={close}
+            disabled={mutation.isPending}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer"
+            style={[styles.close, mutation.isPending && styles.buttonDisabled]}
+          >
+            <Text style={styles.closeText}>✕</Text>
+          </Pressable>
+        </View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.pageTitle}>Importer une recette</Text>   
           {mutation.isError && (
             <View style={[styles.statusBox, styles.statusError]}>
               <Text style={styles.statusTitle}>Échec de l'import</Text>
@@ -159,54 +195,80 @@ export default function ImportScreen() {
             </>
           )}
 
-          <Pressable
-            onPress={() => mutation.mutate({ url: trimmedUrl, notes: trimmedNotes || undefined })}
-            disabled={!isValidUrl || mutation.isPending}
-            style={({ pressed }) => [
-              styles.button,
-              (!isValidUrl || mutation.isPending) && styles.buttonDisabled,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            {mutation.isPending ? (
-              <ActivityIndicator color={colors.onAccent} />
-            ) : (
-              <Text style={styles.buttonText}>Importer la recette</Text>
-            )}
-          </Pressable>
-
-          {mutation.isPending && (
+          {mutation.isPending ? (
             <View style={styles.progressBox}>
-              <Text style={styles.progressStep} numberOfLines={1}>
-                {importSteps[stepIndex].label}
-              </Text>
+              <DotWaveLoader
+                title={importSteps[stepIndex].label}
+                subtitle={isVideo ? 'Compte une trentaine de secondes.' : 'Quelques secondes à peine.'}
+              />
               {gifUrl && (
                 <Image source={{ uri: gifUrl }} style={styles.progressGif} resizeMode="contain" />
               )}
             </View>
+          ) : (
+            <Pressable
+              onPress={() => mutation.mutate({ url: trimmedUrl, notes: trimmedNotes || undefined })}
+              disabled={!isValidUrl}
+              style={({ pressed }) => [
+                styles.button,
+                !isValidUrl && styles.buttonDisabled,
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              <Text style={styles.buttonText}>Importer la recette</Text>
+            </Pressable>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  kav: { flex: 1 },
-  content: {
-    padding: spacing.lg,
+  overlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Même fond que « On mange quoi ? ».
+    backgroundColor: 'rgba(59, 10, 24, 0.7)',
+  },
+  card: {
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+    backgroundColor: colors.bg,
+    boxShadow: `0px 6px 0px ${colors.text}`,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.md,
-    width: '100%',
-    maxWidth: 640,
-    alignSelf: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.sm,
+  },
+  close: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  closeText: { fontSize: 18, color: colors.text, fontFamily: fonts.bold },
+  content: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xl,
+    gap: spacing.md,
   },
   pageTitle: {
+    flex: 1,
     fontFamily: fonts.display,
     fontSize: 30,
     letterSpacing: -0.5,
     color: colors.accent,
-    marginBottom: spacing.xs,
   },
   label: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   input: {
@@ -257,19 +319,10 @@ const styles = StyleSheet.create({
   statusTitle: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   statusText: { fontFamily: fonts.regular, fontSize: 13, color: colors.text, lineHeight: 18 },
   progressBox: {
-    marginTop: spacing.lg,
-    alignItems: 'center',
     gap: spacing.md,
   },
   progressGif: {
     width: '100%',
-    maxWidth: 640,
-    height: 440,
-  },
-  progressStep: {
-    fontSize: 14,
-    fontFamily: fonts.medium,
-    color: colors.text,
-    textAlign: 'center',
+    height: 300,
   },
 });

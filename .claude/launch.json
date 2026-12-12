@@ -3,12 +3,10 @@
   "configurations": [
     {
       "name": "server",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "zsh",
       "runtimeArgs": [
-        "--prefix",
-        "server",
-        "run",
-        "dev"
+        "-lc",
+        "npm --prefix server run dev"
       ],
       "port": 3000
     },
@@ -38,6 +36,15 @@
         "cd app && npx expo start --web --port 8083"
       ],
       "port": 8083
+    },
+    {
+      "name": "app-web-4",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd app && npx expo start --web --port 8084"
+      ],
+      "port": 8084
     }
   ]
 }

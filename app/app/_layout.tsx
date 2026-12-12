@@ -67,7 +67,16 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: 'transparent' },
           }}
         />
-        <Stack.Screen name="import" options={{ title: 'Importer une recette' }} />
+        <Stack.Screen
+          name="import"
+          options={{
+            headerShown: false,
+            // Grande modale posée sur l'écran assombri, avec la pluie de chats.
+            presentation: 'transparentModal',
+            animation: 'fade',
+            contentStyle: { backgroundColor: 'transparent' },
+          }}
+        />
         <Stack.Screen name="recipe/[id]" options={{ title: '' }} />
         <Stack.Screen name="ingredients/[id]" options={{ title: '' }} />
         <Stack.Screen
