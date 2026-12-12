@@ -32,7 +32,7 @@ import {
   statusMeta,
 } from '../../lib/api';
 import { currentSeason, formatDuration, totalMinutesOf } from '../../lib/recipes';
-import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PotIcon, SearchIcon } from '../../components/Icons';
+import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PotIcon, SearchIcon, SortIcon } from '../../components/Icons';
 import { NutriScoreMini } from '../../components/NutritionCard';
 import { colors, focusRing, radii, spacing, fonts, shadows } from '../../lib/theme';
 import { useFocus } from '../../lib/useFocus';
@@ -295,54 +295,51 @@ export default function SearchScreen() {
       </View>
       {showControls && (
         <View style={styles.controls}>
-          <View style={[styles.searchWrap, searchFocus.focused && focusRing.borderless]}>
-            <SearchIcon color={colors.textMuted} size={18} />
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Une recette, un ingrédient…"
-              placeholderTextColor={colors.textMuted}
-              {...searchFocus.focusProps}
-              style={styles.search}
-              autoCapitalize="none"
-              autoCorrect={false}
-              clearButtonMode="while-editing"
-            />
-          </View>
-          <View style={styles.dropdownRow}>
-            <Pressable
-              onPress={() => setPanelOpen(true)}
-              style={({ pressed }) => [
-                styles.filterButton,
-                activeCount > 0 && styles.filterButtonActive,
-                pressed && styles.dropdownButtonPressed,
-              ]}
-            >
-              <FilterIcon color={activeCount > 0 ? colors.onAccent : colors.accent} size={16} />
-              <Text style={[styles.filterButtonText, activeCount > 0 && styles.filterButtonTextActive]}>
-                Filtres{activeCount > 0 ? ` · ${activeCount}` : ''}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setFavoritesOnly(!favoritesOnly)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: favoritesOnly }}
-              style={({ pressed }) => [
-                styles.favoritesButton,
-                favoritesOnly && styles.filterButtonActive,
-                pressed && styles.dropdownButtonPressed,
-              ]}
-            >
-              <HeartIcon
-                color={favoritesOnly ? colors.onAccent : colors.accent}
-                filled={favoritesOnly}
-                size={16}
+          <View style={styles.searchRow}>
+            <View style={[styles.searchWrap, searchFocus.focused && focusRing.borderless]}>
+              <SearchIcon color={colors.textMuted} size={18} />
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder={windowWidth < 500 ? 'Rechercher…' : 'Une recette, un ingrédient…'}
+                placeholderTextColor={colors.textMuted}
+                {...searchFocus.focusProps}
+                style={styles.search}
+                autoCapitalize="none"
+                autoCorrect={false}
+                clearButtonMode="while-editing"
               />
-              <Text style={[styles.filterButtonText, favoritesOnly && styles.filterButtonTextActive]}>
-                Favoris
-              </Text>
-            </Pressable>
-            <Dropdown title="Tri" options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} />
+            </View>
+            {/* Icônes seules, bordeaux et sans fond : une pastille/un point signale un réglage actif. */}
+            <HeaderIconButton
+              label={activeCount > 0 ? `Filtres (${activeCount} actif${activeCount > 1 ? 's' : ''})` : 'Filtres'}
+              onPress={() => setPanelOpen(true)}
+              badge={activeCount > 0 ? String(activeCount) : undefined}
+            >
+              <FilterIcon color={colors.accent} size={22} />
+            </HeaderIconButton>
+            <Dropdown
+              title="Tri"
+              options={SORT_OPTIONS}
+              value={sortBy}
+              onChange={setSortBy}
+              renderTrigger={(open) => (
+                <HeaderIconButton
+                  label={`Tri : ${SORT_OPTIONS.find((o) => o.value === sortBy)!.label}`}
+                  onPress={open}
+                  dot={sortBy !== 'recent'}
+                >
+                  <SortIcon color={colors.accent} size={22} />
+                </HeaderIconButton>
+              )}
+            />
+            <HeaderIconButton
+              label={favoritesOnly ? 'Afficher toutes les recettes' : 'Afficher seulement les favoris'}
+              onPress={() => setFavoritesOnly(!favoritesOnly)}
+              selected={favoritesOnly}
+            >
+              <HeartIcon color={colors.accent} filled={favoritesOnly} size={22} />
+            </HeaderIconButton>
           </View>
           {activeChips.length > 0 && (
             <ScrollView
@@ -582,22 +579,65 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   );
 }
 
+function HeaderIconButton({
+  label,
+  onPress,
+  children,
+  badge,
+  dot = false,
+  selected,
+}: {
+  label: string;
+  onPress: () => void;
+  children: React.ReactNode;
+  badge?: string;
+  dot?: boolean;
+  selected?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={selected === undefined ? undefined : { selected }}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.iconButton,
+        hovered && styles.iconButtonHovered,
+        pressed && styles.iconButtonPressed,
+      ]}
+    >
+      {children}
+      {badge ? (
+        <View style={styles.iconBadge}>
+          <Text style={styles.iconBadgeText}>{badge}</Text>
+        </View>
+      ) : dot ? (
+        <View style={styles.iconDot} />
+      ) : null}
+    </Pressable>
+  );
+}
+
 function Dropdown<T extends string>({
   title,
   options,
   value,
   onChange,
+  renderTrigger,
 }: {
   title: string;
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
+  renderTrigger?: (open: () => void) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value)?.label ?? '';
 
   return (
     <>
+      {renderTrigger ? renderTrigger(() => setOpen(true)) : (
       <Pressable
         onPress={() => setOpen(true)}
         style={({ pressed }) => [styles.dropdownButton, pressed && styles.dropdownButtonPressed]}
@@ -607,6 +647,7 @@ function Dropdown<T extends string>({
         </Text>
         <Text style={styles.dropdownChevron}>▾</Text>
       </Pressable>
+      )}
       <Modal
         visible={open}
         transparent
@@ -820,7 +861,48 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDTH,
     alignSelf: 'center',
   },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  iconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconButtonHovered: { backgroundColor: colors.accentMuted },
+  iconButtonPressed: { opacity: 0.6, transform: [{ scale: 0.92 }] },
+  iconBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 3,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.accent,
+    borderWidth: 2,
+    borderColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBadgeText: { fontFamily: fonts.bold, fontSize: 9, lineHeight: 11, color: colors.onAccent },
+  iconDot: {
+    position: 'absolute',
+    top: 9,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.accent,
+    borderWidth: 1.5,
+    borderColor: colors.bg,
+  },
   searchWrap: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -831,16 +913,14 @@ const styles = StyleSheet.create({
   },
   search: {
     flex: 1,
+    // Sur le web, un <input> a une largeur minimale par défaut qui écrase la loupe.
+    minWidth: 0,
     paddingVertical: spacing.md,
     fontFamily: fonts.regular,
     fontSize: 16,
     color: colors.text,
     outlineStyle: 'none',
   } as any,
-  dropdownRow: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-  },
   dropdownButton: {
     flex: 1,
     flexDirection: 'row',
@@ -855,42 +935,6 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   dropdownButtonPressed: { opacity: 0.7 },
-  filterButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  filterButtonActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  filterButtonText: {
-    fontSize: 13,
-    fontFamily: fonts.semibold,
-    color: colors.accent,
-  },
-  filterButtonTextActive: { color: colors.onAccent },
-  // Même look que « Filtres », mais à la largeur de son contenu.
-  favoritesButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
   activeChipsRow: {
     flexDirection: 'row',
     alignItems: 'center',

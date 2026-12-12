@@ -537,3 +537,11 @@ export function PlayIcon({ size = 18, color }: IconProps) {
     </Svg>
   );
 }
+
+export function SortIcon({ size = 18, color, strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M8 5v14M4.5 8.5 8 5l3.5 3.5M16 19V5M12.5 15.5 16 19l3.5-3.5" />
+    </Svg>
+  );
+}
