@@ -1,6 +1,6 @@
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -654,15 +654,38 @@ function Stat({
   Icon: TagIconComponent;
   label: string;
   value: string;
-  tooltip?: string; // infobulle au survol (appui long sur mobile)
+  tooltip?: string; // infobulle au survol, ou au toucher sur mobile
 }) {
   const [showTip, setShowTip] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hovered = useRef(false); // souris dessus : le survol gère déjà l'infobulle
+  useEffect(() => () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, []);
+  // Au toucher (mobile, web compris : pas de survol) : l'infobulle s'affiche
+  // quelques secondes. Un second toucher la referme.
+  const onPress = () => {
+    if (!tooltip || hovered.current) return;
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    if (showTip) {
+      setShowTip(false);
+      return;
+    }
+    setShowTip(true);
+    hideTimer.current = setTimeout(() => setShowTip(false), 4000);
+  };
   return (
     <Pressable
       disabled={!tooltip}
-      onHoverIn={() => tooltip && setShowTip(true)}
-      onHoverOut={() => setShowTip(false)}
-      onPress={() => tooltip && Platform.OS !== 'web' && setShowTip((v) => !v)}
+      onHoverIn={() => {
+        hovered.current = true;
+        if (tooltip) setShowTip(true);
+      }}
+      onHoverOut={() => {
+        hovered.current = false;
+        setShowTip(false);
+      }}
+      onPress={onPress}
       accessibilityHint={tooltip}
       style={[
         styles.stat,
