@@ -70,9 +70,9 @@ import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 import { PlanRecipeModal } from '../../components/PlanRecipeModal';
 import { enterWebFullscreen } from '../../lib/fullscreen';
 
-const catRamenCook = require('../../assets/images/cat-ramen-bowl.png');
-const COOK_CAT_RATIO = 478 / 520;
-const COOK_CAT_WIDTH = 96;
+const catRamenCook = require('../../assets/images/cat-chef-cook.png');
+const COOK_CAT_RATIO = 475 / 600;
+const COOK_CAT_WIDTH = 84;
 
 const MEAL_TYPE_LABEL: Record<MealType, string> = {
   plat: 'Plat',
