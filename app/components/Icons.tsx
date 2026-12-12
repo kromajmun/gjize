@@ -545,3 +545,21 @@ export function SortIcon({ size = 18, color, strokeWidth = 2.2 }: IconProps) {
     </Svg>
   );
 }
+
+export function SpeakerIcon({ size = 20, color, strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <Path d="M15.5 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />
+    </Svg>
+  );
+}
+
+export function SpeakerOffIcon({ size = 20, color, strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <Path d="M16 9.5l5 5M21 9.5l-5 5" />
+    </Svg>
+  );
+}

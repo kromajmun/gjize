@@ -9,6 +9,7 @@ import {
   Animated,
   Easing,
   Image,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -28,7 +29,31 @@ import {
   highlightStep,
   markIngredients,
 } from '../../lib/recipes';
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PauseIcon, PlayIcon, TimerIcon } from '../../components/Icons';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  PauseIcon,
+  PlayIcon,
+  SpeakerIcon,
+  SpeakerOffIcon,
+  TimerIcon,
+} from '../../components/Icons';
+import {
+  FrenchVoice,
+  frenchVoices,
+  getChosenVoice,
+  getRate,
+  loadVoicePref,
+  RATES,
+  saveVoicePref,
+  setChosenVoice,
+  setRate,
+  speak,
+  stepSpeech,
+  stopSpeaking,
+  toSpeech,
+} from '../../lib/speech';
 import { colors, fonts, radii, shadows, spacing } from '../../lib/theme';
 import { exitWebFullscreen } from '../../lib/fullscreen';
 import { ingredientEmoji } from '../../lib/ingredientEmoji';
@@ -71,6 +96,12 @@ export default function CookModeScreen() {
 
   const [index, setIndex] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(loadVoicePref);
+  const [voiceMenu, setVoiceMenu] = useState(false);
+  // Les voix se chargent dès l'ouverture, pour que la première lecture parte tout de suite.
+  useEffect(() => {
+    frenchVoices();
+  }, []);
   const [timers, setTimers] = useState<Timer[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -81,6 +112,7 @@ export default function CookModeScreen() {
   const step = steps[index] ?? '';
 
   const exit = useCallback(() => {
+    stopSpeaking();
     exitWebFullscreen();
     if (router.canGoBack()) router.back();
     else router.replace(`/recipe/${id}`);
@@ -157,8 +189,11 @@ export default function CookModeScreen() {
   }, [anyRunning]);
 
   useEffect(() => {
-    if (timers.some((t) => t.endsAt && !t.done && t.endsAt <= now)) {
-      setTimers((prev) => prev.map((t) => (t.endsAt && !t.done && t.endsAt <= now ? { ...t, done: true, left: 0 } : t)));
+    const ending = timers.filter((t) => t.endsAt && !t.done && t.endsAt <= now);
+    if (ending.length === 0) return;
+    setTimers((prev) => prev.map((t) => (t.endsAt && !t.done && t.endsAt <= now ? { ...t, done: true, left: 0 } : t)));
+    if (voiceOnRef.current) {
+      speak(ending.map((t) => toSpeech(`Le minuteur de ${t.label}, étape ${t.step + 1}, est terminé.`)).join(' '));
     }
   }, [now, timers]);
 
@@ -222,6 +257,28 @@ export default function CookModeScreen() {
     }
     return [...seen].map((i) => ingredients[i]);
   }, [step, ingredients, ingredientNames]);
+
+  // Voix : lit l'étape à l'arrivée (bouton, swipe, flèches), se tait en sortant.
+  const voiceOnRef = useRef(voiceOn);
+  voiceOnRef.current = voiceOn;
+  const stepText = useMemo(() => stepSpeech(index + 1, step, forStep), [index, step, forStep]);
+  useEffect(() => {
+    // Lit via la ref : activer la voix ne relance pas ce qui vient d'être dit par toggleVoice.
+    if (!voiceOnRef.current || finished || !step) return;
+    speak(stepText);
+  }, [finished, stepText, step]);
+  useEffect(() => () => stopSpeaking(), []);
+  const toggleVoice = () => {
+    const on = !voiceOn;
+    setVoiceOn(on);
+    saveVoicePref(on);
+    // Le premier son doit partir du tap lui-même (exigence des navigateurs mobiles).
+    if (on) speak(stepText);
+    else stopSpeaking();
+  };
+  useEffect(() => {
+    if (finished && voiceOnRef.current) speak("Bon appétit ! C'est prêt, il ne reste plus qu'à passer à table.");
+  }, [finished]);
 
   // Le défilement repart du haut à chaque étape.
   const scrollRef = useRef<ScrollView>(null);
@@ -293,6 +350,15 @@ export default function CookModeScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar hidden />
+      <VoiceMenu
+        visible={voiceMenu}
+        onClose={() => setVoiceMenu(false)}
+        onPreview={() => speak(stepText)}
+        onEnable={() => {
+          setVoiceOn(true);
+          saveVoicePref(true);
+        }}
+      />
       <View style={[styles.inner, wide && styles.innerWide]}>
         <View style={styles.header}>
           <Pressable
@@ -343,8 +409,24 @@ export default function CookModeScreen() {
           >
             <ChevronRightIcon color={colors.accent} size={26} />
           </Pressable>
-          {/* Place équivalente à la croix pour garder les points centrés */}
-          <View style={styles.iconButton} />
+          {/* Voix : même place que la croix, ce qui garde les points centrés */}
+          <Pressable
+            onPress={toggleVoice}
+            onLongPress={() => setVoiceMenu(true)}
+            delayLongPress={400}
+            accessibilityHint="Appui long pour choisir la voix et la vitesse"
+            hitSlop={10}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: voiceOn }}
+            accessibilityLabel={voiceOn ? 'Couper la lecture à voix haute' : 'Lire les étapes à voix haute'}
+            style={({ pressed }) => [styles.iconButton, voiceOn && styles.voiceOn, pressed && { opacity: 0.5 }]}
+          >
+            {voiceOn ? (
+              <SpeakerIcon color={colors.onAccent} size={22} />
+            ) : (
+              <SpeakerOffIcon color={colors.accent} size={22} />
+            )}
+          </Pressable>
         </View>
 
         <View style={styles.scroll} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -434,6 +516,97 @@ export default function CookModeScreen() {
         </View>
       </View>
     </SafeAreaView>
+  );
+}
+
+/** Choix de la voix (parmi celles de l'appareil) et de la vitesse de lecture. */
+function VoiceMenu({
+  visible,
+  onClose,
+  onPreview,
+  onEnable,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onPreview: () => void;
+  onEnable: () => void;
+}) {
+  const [voices, setVoices] = useState<FrenchVoice[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(getChosenVoice);
+  const [rate, setRateState] = useState(getRate);
+  useEffect(() => {
+    if (visible) frenchVoices().then(setVoices);
+  }, [visible]);
+  const active = chosen && voices?.some((v) => v.id === chosen) ? chosen : voices?.[0]?.id;
+  const pickVoice = (id: string) => {
+    setChosen(id);
+    setChosenVoice(id);
+    onEnable();
+    onPreview();
+  };
+  const pickRate = (value: number) => {
+    setRateState(value);
+    setRate(value);
+    onEnable();
+    onPreview();
+  };
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.sheetBackdrop} onPress={onClose} accessibilityLabel="Fermer">
+        <Pressable style={styles.sheet} onPress={() => {}}>
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>Voix</Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer">
+              <CloseIcon color={colors.accent} size={22} />
+            </Pressable>
+          </View>
+
+          <Text style={styles.sheetLabel}>Vitesse</Text>
+          <View style={styles.rates}>
+            {RATES.map((r) => (
+              <Pressable
+                key={r.value}
+                onPress={() => pickRate(r.value)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: rate === r.value }}
+                style={[styles.rate, rate === r.value && styles.rateOn]}
+              >
+                <Text style={[styles.rateText, rate === r.value && styles.rateTextOn]}>{r.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <Text style={styles.sheetLabel}>Voix française</Text>
+          <ScrollView style={styles.voiceList} contentContainerStyle={{ gap: spacing.xs }}>
+            {voices === null ? (
+              <ActivityIndicator color={colors.accent} />
+            ) : voices.length === 0 ? (
+              <Text style={styles.sheetHint}>Aucune voix française trouvée sur cet appareil.</Text>
+            ) : (
+              voices.map((v) => (
+                <Pressable
+                  key={v.id}
+                  onPress={() => pickVoice(v.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: v.id === active }}
+                  style={[styles.voiceRow, v.id === active && styles.voiceRowOn]}
+                >
+                  <View style={[styles.radio, v.id === active && styles.radioOn]} />
+                  <Text style={styles.voiceName} numberOfLines={1}>
+                    {v.name}
+                  </Text>
+                  {v.recommended ? <Text style={styles.voiceTag}>Recommandée</Text> : null}
+                </Pressable>
+              ))
+            )}
+          </ScrollView>
+          <Text style={styles.sheetHint}>
+            Touche une voix pour l'écouter. Sur iPhone, des voix plus naturelles se téléchargent gratuitement dans
+            Réglages › Accessibilité › Contenu énoncé › Voix.
+          </Text>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -763,6 +936,67 @@ const styles = StyleSheet.create({
   innerWide: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: spacing.xl },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginHorizontal: -spacing.sm },
   iconButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  // Carte centrée plutôt que tiroir collé en bas : sur le web (barres du navigateur,
+  // plein écran), le bas de l'écran n'est pas fiable et coupait la fenêtre.
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(59, 10, 24, 0.35)',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    maxHeight: '90%',
+    backgroundColor: colors.bg,
+    borderRadius: radii.lg,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sheetTitle: { fontFamily: fonts.display, fontSize: 26, color: colors.accent },
+  sheetLabel: { fontFamily: fonts.semibold, fontSize: 13, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8 },
+  sheetHint: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textMuted },
+  rates: { flexDirection: 'row', gap: spacing.sm },
+  rate: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  rateOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  rateText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.accent },
+  rateTextOn: { color: colors.onAccent },
+  voiceList: { flexShrink: 1, maxHeight: 280 },
+  voiceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+  },
+  voiceRowOn: { backgroundColor: colors.accentMuted },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.border },
+  radioOn: { borderColor: colors.accent, borderWidth: 6 },
+  voiceName: { flex: 1, fontFamily: fonts.medium, fontSize: 16, color: colors.text },
+  voiceTag: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    color: colors.accent,
+    backgroundColor: colors.bg,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+  },
+  voiceOn: { backgroundColor: colors.accent, borderRadius: radii.pill, width: 40, height: 40 },
   dots: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6 },
   dot: { borderRadius: radii.pill, backgroundColor: colors.border },
   dotDone: { backgroundColor: colors.pop },
