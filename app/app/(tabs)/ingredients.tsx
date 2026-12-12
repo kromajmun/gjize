@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -18,6 +19,10 @@ import { useFocus } from '../../lib/useFocus';
 import { getSeasons, Season, SEASON_LABELS } from '../../lib/seasons';
 import { IngredientModal } from '../../components/IngredientModal';
 import { SeasonTags } from '../../components/SeasonTags';
+
+const catFridge = require('../../assets/images/cat-fridge.png');
+const CAT_FRIDGE_RATIO = 320 / 421;
+const CTA_CAT_WIDTH = 96;
 
 const SEASON_FILTERS: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
 
@@ -62,6 +67,19 @@ export default function IngredientsScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Ingrédients</Text>
+            <Pressable
+              onPress={() => router.push('/frigo-choix')}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
+            >
+              {/* Le chat au frigo dépasse du bouton, comme sur « On mange quoi ? » */}
+              <Image source={catFridge} style={styles.ctaCat} resizeMode="contain" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.ctaTitle}>On a quoi dans le frigo{'\u00a0'}?</Text>
+                <Text style={styles.ctaSubtitle}>Coche ce que tu as, on te trouve des recettes</Text>
+              </View>
+              <Text style={styles.ctaArrow}>→</Text>
+            </Pressable>
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -213,6 +231,31 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
     color: colors.accent,
   },
+  cta: {
+    // Place pour le haut du frigo qui dépasse au-dessus du bouton.
+    marginTop: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.lg + 2,
+    paddingRight: spacing.xl,
+    paddingLeft: CTA_CAT_WIDTH + spacing.lg * 2,
+    borderRadius: radii.md,
+    backgroundColor: colors.accent,
+    ...shadows.button,
+  },
+  ctaPressed: { transform: [{ translateY: 3 }], boxShadow: `0px 1px 0px ${colors.text}` },
+  ctaCat: {
+    position: 'absolute',
+    left: spacing.lg,
+    bottom: -6,
+    width: CTA_CAT_WIDTH,
+    height: CTA_CAT_WIDTH / CAT_FRIDGE_RATIO,
+    transform: [{ rotate: '-4deg' }],
+  },
+  ctaTitle: { fontFamily: fonts.display, fontSize: 22, color: colors.onAccent, letterSpacing: -0.3 },
+  ctaSubtitle: { fontFamily: fonts.medium, fontSize: 13, color: colors.accentMuted, marginTop: 1 },
+  ctaArrow: { fontFamily: fonts.display, fontSize: 24, color: colors.onAccent },
   search: {
     backgroundColor: colors.surface,
     borderRadius: radii.pill,
@@ -229,7 +272,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
-    borderRadius: radii.pill,
+    borderRadius: radii.chip,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -304,7 +347,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.accent,
     backgroundColor: colors.accentMuted,
-    borderRadius: radii.pill,
+    borderRadius: radii.tag,
     overflow: 'hidden',
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,

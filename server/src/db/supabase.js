@@ -536,6 +536,81 @@ export async function listRecipesByIngredient(ingredientIds, { limit = 200 } = {
   return out;
 }
 
+/**
+ * « Avec ce que j'ai dans le frigo » : recettes triées par pourcentage de
+ * correspondance avec les entrées cochées (ids de la page Ingrédients : groupe
+ * `g-<clé>` ou uuid).
+ *
+ * Correspondance = entrées de la recette que j'ai / entrées de la recette.
+ * Les ingrédients masqués (sel, huile, eau…) ne comptent pas : on les a
+ * toujours sous la main. Les recettes rejetées sont exclues.
+ */
+export async function matchRecipesByIngredients(entryIds, { limit = 100 } = {}) {
+  const selected = new Set(entryIds);
+  if (selected.size === 0) return [];
+  const supabase = getSupabase();
+  if (!supabase) return [];
+
+  // Même lecture que listIngredients (passe par `ingredients`, < 1000 lignes).
+  const { data, error } = await supabase
+    .from('ingredients')
+    .select('id, canonical_name, display_name, recipe_ingredients(recipe_id)');
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+
+  // recipe_id → Map(entryId → nom affiché)
+  const byRecipe = new Map();
+  for (const row of data ?? []) {
+    if (isHiddenIngredient(row.canonical_name)) continue;
+    const group = groupOf(row.canonical_name);
+    const entryId = group ? `${GROUP_ID_PREFIX}${group.key}` : row.id;
+    const label = group ? group.label : row.display_name;
+    for (const { recipe_id } of row.recipe_ingredients ?? []) {
+      let entries = byRecipe.get(recipe_id);
+      if (!entries) byRecipe.set(recipe_id, (entries = new Map()));
+      entries.set(entryId, label);
+    }
+  }
+
+  const scored = [];
+  for (const [recipeId, entries] of byRecipe) {
+    const matched = [];
+    const missing = [];
+    for (const [entryId, label] of entries) (selected.has(entryId) ? matched : missing).push(label);
+    if (matched.length === 0) continue;
+    scored.push({
+      recipeId,
+      matched,
+      missing,
+      match_percent: Math.round((matched.length / entries.size) * 100),
+    });
+  }
+  if (scored.length === 0) return [];
+
+  const { data: recipes, error: recipesError } = await supabase
+    .from('recipes')
+    .select(RECIPE_SUMMARY_COLUMNS)
+    .in('id', scored.map((s) => s.recipeId))
+    .neq('status', 'rejected');
+  if (recipesError) throw new Error(`Erreur Supabase : ${recipesError.message}`);
+  const recipesById = new Map((recipes ?? []).map((r) => [r.id, r]));
+
+  return scored
+    .filter((s) => recipesById.has(s.recipeId))
+    .sort(
+      (a, b) =>
+        b.match_percent - a.match_percent ||
+        b.matched.length - a.matched.length ||
+        a.missing.length - b.missing.length,
+    )
+    .slice(0, limit)
+    .map(({ recipeId, matched, missing, match_percent }) => ({
+      recipe: recipesById.get(recipeId),
+      match_percent,
+      matched,
+      missing,
+    }));
+}
+
 const ALLOWED_STATUS = new Set(['to_test', 'planned', 'validated', 'rejected']);
 const ALLOWED_MEAL_TYPE = new Set(['plat', 'dessert', 'sauce', 'boisson']);
 

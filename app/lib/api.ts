@@ -24,6 +24,14 @@ export function groupedMembers(i: IngredientSummary): string[] | null {
   return m.some((name) => name !== i.display_name) ? m : null;
 }
 
+/** Résultat « Avec ce que j'ai dans le frigo ». */
+export type FridgeMatch = {
+  recipe: RecipeSummary;
+  match_percent: number;
+  matched: string[];
+  missing: string[];
+};
+
 export type IngredientDetail = {
   id: string;
   canonical_name: string;
@@ -353,6 +361,12 @@ export const api = {
       (r) => r.ingredients,
     );
   },
+
+  matchFridge: (ids: string[]) =>
+    request<{ matches: FridgeMatch[] }>(`/ingredients/match`, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }).then((r) => r.matches),
 
   getIngredient: (id: string) =>
     request<{ ingredient: IngredientDetail; recipes: RecipeSummary[] }>(`/ingredients/${id}`),

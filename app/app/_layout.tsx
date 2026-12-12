@@ -79,6 +79,17 @@ export default function RootLayout() {
         />
         <Stack.Screen name="recipe/[id]" options={{ title: '' }} />
         <Stack.Screen name="ingredients/[id]" options={{ title: '' }} />
+        <Stack.Screen name="frigo" options={{ title: 'On a quoi dans le frigo ?' }} />
+        <Stack.Screen
+          name="frigo-choix"
+          options={{
+            headerShown: false,
+            // Grande modale posée sur l'écran assombri, comme l'import.
+            presentation: 'transparentModal',
+            animation: 'fade',
+            contentStyle: { backgroundColor: 'transparent' },
+          }}
+        />
         <Stack.Screen
           name="courses"
           options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}

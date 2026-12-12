@@ -3,6 +3,7 @@ import {
   listIngredients,
   resolveIngredientEntry,
   listRecipesByIngredient,
+  matchRecipesByIngredients,
 } from '../db/supabase.js';
 
 export const ingredientsRouter = Router();
@@ -27,6 +28,21 @@ ingredientsRouter.get('/ingredients/:id', async (req, res) => {
     res.json({ ingredient, recipes });
   } catch (err) {
     console.error('[ingredients] get :', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// « Avec ce que j'ai dans le frigo » : body { ids: string[] } (ids de GET /ingredients).
+ingredientsRouter.post('/ingredients/match', async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids.filter((id) => typeof id === 'string').slice(0, 50)
+      : [];
+    if (ids.length === 0) return res.status(400).json({ error: 'Aucun ingrédient sélectionné.' });
+    const matches = await matchRecipesByIngredients(ids);
+    res.json({ matches });
+  } catch (err) {
+    console.error('[ingredients] match :', err);
     res.status(500).json({ error: err.message });
   }
 });
