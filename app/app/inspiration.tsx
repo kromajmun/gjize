@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   seasonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2, marginTop: spacing.sm },
-  seasonChip: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radii.pill },
+  seasonChip: { paddingHorizontal: spacing.sm + 2, paddingVertical: 3, borderRadius: radii.tag },
   seasonText: { fontFamily: fonts.semibold, fontSize: 12 },
   metaRow: {
     flexDirection: 'row',
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
-    borderRadius: radii.pill,
+    borderRadius: radii.chip,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,

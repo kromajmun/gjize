@@ -32,6 +32,10 @@ export const radii = {
   md: 16,
   lg: 24,
   pill: 999,
+  // Pastilles « carré arrondi » : filtres, tags, ingrédients à cocher…
+  chip: 10,
+  // Petits badges (saisons, type de plat, compteurs, %).
+  tag: 6,
 };
 
 // Chaque graisse est une famille distincte (expo-google-fonts) : on passe par

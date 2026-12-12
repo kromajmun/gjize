@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
+    borderRadius: radii.chip,
     borderWidth: 1.5,
     borderColor: colors.border,
   },

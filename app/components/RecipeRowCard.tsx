@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentMuted,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
-    borderRadius: radii.pill,
+    borderRadius: radii.tag,
     overflow: 'hidden',
     textTransform: 'uppercase',
     letterSpacing: 0.5,

@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     height: 26,
     paddingLeft: 10,
     paddingRight: 8,
-    borderRadius: radii.pill,
+    borderRadius: radii.chip,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,

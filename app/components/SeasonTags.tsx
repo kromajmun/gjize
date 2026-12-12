@@ -33,7 +33,7 @@ const styles = StyleSheet.create({
   tag: {
     fontSize: 11,
     fontFamily: fonts.semibold,
-    borderRadius: radii.pill,
+    borderRadius: radii.tag,
     overflow: 'hidden',
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
