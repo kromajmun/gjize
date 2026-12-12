@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -96,6 +97,8 @@ const DIET_ICONS: Record<Diet, TagIconComponent> = {
 };
 
 export default function RecipeScreen() {
+  // Sur téléphone, les temps passent en cartes compactes, 3 par ligne.
+  const compactStats = useWindowDimensions().width < 520;
   const params = useLocalSearchParams<{
     id: string;
     fidelity?: 'high' | 'medium' | 'low';
@@ -366,23 +369,24 @@ export default function RecipeScreen() {
           )}
 
           {(totalMinutes || ovenTemps.length > 0) && (
-            <View style={styles.statsRow}>
+            <View style={[styles.statsRow, compactStats && styles.statsRowCompact]}>
               {/* Total seulement si préparation ET cuisson sont connues (0 compris) :
                   sinon il recopierait l'une des deux et serait trompeur. */}
               {recipe.prep_time_minutes != null && recipe.cook_time_minutes != null && totalMinutes ? (
-                <Stat Icon={ClockIcon} label="Temps total" value={approx(totalMinutes)} />
+                <Stat compact={compactStats} Icon={ClockIcon} label="Temps total" value={approx(totalMinutes)} />
               ) : null}
               {recipe.prep_time_minutes ? (
-                <Stat Icon={WhiskIcon} label="Préparation" value={approx(recipe.prep_time_minutes)} />
+                <Stat compact={compactStats} Icon={WhiskIcon} label="Préparation" value={approx(recipe.prep_time_minutes)} />
               ) : null}
               {recipe.cook_time_minutes ? (
-                <Stat Icon={FlameIcon} label="Cuisson" value={approx(recipe.cook_time_minutes)} />
+                <Stat compact={compactStats} Icon={FlameIcon} label="Cuisson" value={approx(recipe.cook_time_minutes)} />
               ) : null}
               {recipe.rest_time_minutes ? (
-                <Stat Icon={HourglassIcon} label="Repos" value={formatDuration(recipe.rest_time_minutes)} />
+                <Stat compact={compactStats} Icon={HourglassIcon} label="Repos" value={formatDuration(recipe.rest_time_minutes)} />
               ) : null}
               {ovenTemps.length > 0 ? (
                 <Stat
+                  compact={compactStats}
                   Icon={OvenIcon}
                   label="Four"
                   value={`${ovenTemps.join(' → ')} °C`}
@@ -606,13 +610,13 @@ function TagEditButton({ editing, empty, onPress }: { editing: boolean; empty?: 
             styles.tagEdit,
             empty && !editing && styles.tagEditWide,
             editing && styles.tagEditDone,
-            hovered && !editing && styles.tagEditHovered,
+            hovered && (editing ? styles.tagEditDoneHovered : styles.tagEditHovered),
             state.pressed && { opacity: 0.7 },
           ];
         }}
       >
         {editing ? (
-          <CheckIcon color={colors.onAccent} size={16} />
+          <CheckIcon color={colors.success} size={16} />
         ) : (
           <>
             <PencilIcon color={colors.accent} size={16} />
@@ -636,7 +640,9 @@ function Stat({
   label,
   value,
   tooltip,
+  compact,
 }: {
+  compact?: boolean; // carte empilée (icône au-dessus) pour tenir à 3 par ligne
   Icon: TagIconComponent;
   label: string;
   value: string;
@@ -650,13 +656,18 @@ function Stat({
       onHoverOut={() => setShowTip(false)}
       onPress={() => tooltip && Platform.OS !== 'web' && setShowTip((v) => !v)}
       accessibilityHint={tooltip}
-      style={[styles.stat, showTip && { zIndex: 10 }, tooltip ? ({ cursor: 'help' } as object) : null]}
+      style={[
+        styles.stat,
+        compact && styles.statCompact,
+        showTip && { zIndex: 10 },
+        tooltip ? ({ cursor: 'help' } as object) : null,
+      ]}
     >
-      <View style={styles.statIcon}>
-        <Icon color={colors.accent} size={18} />
+      <View style={[styles.statIcon, compact && styles.statIconCompact]}>
+        <Icon color={colors.accent} size={compact ? 16 : 18} />
       </View>
       <View>
-        <Text style={styles.statValue}>{value}</Text>
+        <Text style={[styles.statValue, compact && styles.statValueCompact]}>{value}</Text>
         <Text style={styles.statLabel}>{label}</Text>
       </View>
       {showTip && tooltip ? (
@@ -935,6 +946,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   statValue: { fontSize: 17, fontFamily: fonts.display, color: colors.accent },
+  statsRowCompact: { gap: spacing.sm },
+  // 3 par ligne : chaque carte part de 30 % et grandit pour remplir la ligne
+  // (plafonnée à un tiers, pour que la dernière ligne garde la même largeur).
+  statCompact: {
+    flexBasis: '30%',
+    flexGrow: 1,
+    maxWidth: '33.33%',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingHorizontal: spacing.sm,
+    paddingRight: spacing.sm,
+  },
+  statIconCompact: { width: 28, height: 28 },
+  statValueCompact: { fontSize: 15 },
   statLabel: { fontFamily: fonts.regular, fontSize: 11, color: colors.textMuted },
   section: { gap: spacing.sm },
   sectionSeparated: {
@@ -973,7 +999,9 @@ const styles = StyleSheet.create({
   } as object,
   tagEditWide: { paddingHorizontal: spacing.md },
   tagEditHovered: { borderColor: colors.accent, backgroundColor: colors.accentMuted },
-  tagEditDone: { backgroundColor: colors.accent, borderColor: colors.accent, borderStyle: 'solid', width: 28 },
+  // Même pastille pointillée que le stylo, en vert basilic.
+  tagEditDone: { borderColor: '#B7CDB2', width: 28 },
+  tagEditDoneHovered: { borderColor: colors.success, backgroundColor: colors.successMuted },
   tagEditText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.accent },
   tagIconReadOnly: { cursor: 'default' } as any,
   tagIconActive: { backgroundColor: colors.accent, borderColor: colors.accent },
