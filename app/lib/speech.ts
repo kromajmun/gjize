@@ -91,9 +91,27 @@ const GADGET_VOICES =
 
 let voicesCache: FrenchVoice[] | null = null;
 
-/** Voix françaises de l'appareil, la meilleure en premier (marquée « recommandée »). */
-export async function frenchVoices(): Promise<FrenchVoice[]> {
-  if (voicesCache && voicesCache.length > 0) return voicesCache;
+// Safari (iPhone surtout) complète sa liste de voix après coup : on la relit dès
+// qu'il signale un changement, plutôt que de garder la première version, parfois partielle.
+const voiceListeners = new Set<() => void>();
+if (Platform.OS === 'web' && typeof window !== 'undefined' && window.speechSynthesis?.addEventListener) {
+  window.speechSynthesis.addEventListener('voiceschanged', () => {
+    voicesCache = null;
+    voiceListeners.forEach((fn) => fn());
+  });
+}
+/** Prévient quand la liste des voix de l'appareil change. Renvoie la fonction de désabonnement. */
+export function onVoicesChanged(fn: () => void): () => void {
+  voiceListeners.add(fn);
+  return () => voiceListeners.delete(fn);
+}
+
+/**
+ * Voix françaises de l'appareil, la meilleure en premier (marquée « recommandée »).
+ * `refresh` relit la liste de l'appareil au lieu de reprendre la dernière lue.
+ */
+export async function frenchVoices(refresh = false): Promise<FrenchVoice[]> {
+  if (!refresh && voicesCache && voicesCache.length > 0) return voicesCache;
   let all: Speech.Voice[] = [];
   try {
     all = await Speech.getAvailableVoicesAsync();

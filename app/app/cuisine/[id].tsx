@@ -45,6 +45,7 @@ import {
   getChosenVoice,
   getRate,
   loadVoicePref,
+  onVoicesChanged,
   RATES,
   saveVoicePref,
   setChosenVoice,
@@ -534,8 +535,17 @@ function VoiceMenu({
   const [voices, setVoices] = useState<FrenchVoice[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(getChosenVoice);
   const [rate, setRateState] = useState(getRate);
+  // Liste relue à chaque ouverture, et de nouveau si l'appareil la complète pendant que le menu est ouvert.
   useEffect(() => {
-    if (visible) frenchVoices().then(setVoices);
+    if (!visible) return;
+    let alive = true;
+    const load = () => frenchVoices(true).then((v) => alive && setVoices(v));
+    load();
+    const unsubscribe = onVoicesChanged(load);
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
   }, [visible]);
   const active = chosen && voices?.some((v) => v.id === chosen) ? chosen : voices?.[0]?.id;
   const pickVoice = (id: string) => {
