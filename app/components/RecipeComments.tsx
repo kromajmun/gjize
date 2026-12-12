@@ -129,6 +129,16 @@ const SUSHI_RIGHT = 52;
 const SUSHI_TOP = PAW_OVERLAP + 2;
 // Hauteur du titre « Notes perso » et de son écart, au-dessus de ce bloc.
 const SECTION_TITLE_SPACE = 44;
+// Écart entre le titre et le champ quand il n'y a pas encore de note.
+const ALONE_GAP = spacing.lg;
+// Espace au-dessus de la section (sous le trait de séparation).
+const SECTION_PADDING_TOP = 16;
+/** Sans note, le titre est collé au champ et la tête du chat dépasse au-dessus
+ *  du titre : marge à ajouter au-dessus du titre pour qu'elle ne touche pas le trait. */
+export const NOTES_ALONE_TITLE_OFFSET = Math.max(
+  0,
+  CAT_HEIGHT - PAW_OVERLAP - SECTION_TITLE_SPACE - ALONE_GAP - SECTION_PADDING_TOP + 18,
+);
 
 const styles = StyleSheet.create({
   container: { gap: spacing.sm },
@@ -136,7 +146,7 @@ const styles = StyleSheet.create({
   inputWrap: { position: 'relative', marginTop: CAT_HEIGHT - PAW_OVERLAP },
   // Sans commentaire, le champ suit directement le titre de section : la tête
   // du chat remonte à droite du titre au lieu de laisser un trou.
-  inputWrapAlone: { marginTop: Math.max(spacing.sm, CAT_HEIGHT - PAW_OVERLAP - SECTION_TITLE_SPACE) },
+  inputWrapAlone: { marginTop: ALONE_GAP },
   // Le corps du chat est coupé net (bord de l'affiche) : on l'aligne sur le bord droit du champ.
   cat: { position: 'absolute', pointerEvents: 'none', right: 0, top: -(CAT_HEIGHT - PAW_OVERLAP), width: CAT_WIDTH, height: CAT_HEIGHT },
   sushi: { position: 'absolute', pointerEvents: 'none', right: SUSHI_RIGHT, top: SUSHI_TOP, width: SUSHI_WIDTH, height: SUSHI_HEIGHT },

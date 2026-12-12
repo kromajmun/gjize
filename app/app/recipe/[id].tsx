@@ -56,7 +56,7 @@ import { DeleteRecipeModal } from '../../components/DeleteRecipeModal';
 import { StatusSelect } from '../../components/StatusSelect';
 import { ShareMenu } from '../../components/ShareMenu';
 import { IconButton } from '../../components/IconButton';
-import { RecipeComments } from '../../components/RecipeComments';
+import { NOTES_ALONE_TITLE_OFFSET, RecipeComments } from '../../components/RecipeComments';
 import { NutritionCard } from '../../components/NutritionCard';
 import {
   airFryerEquivalent,
@@ -138,6 +138,11 @@ export default function RecipeScreen() {
   const { data: recipe, isLoading, error } = useQuery({
     queryKey: ['recipe', id],
     queryFn: () => api.getRecipe(id),
+  });
+  // Même requête que le bloc notes (cache partagé) : sert à placer son titre.
+  const { data: notes } = useQuery({
+    queryKey: ['recipe-comments', id],
+    queryFn: () => api.listComments(id),
   });
 
   const deleteMutation = useMutation({
@@ -493,7 +498,10 @@ export default function RecipeScreen() {
             )}
           </Section>
 
-          <Section title="Notes perso">
+          <Section
+            title="Notes perso"
+            headerStyle={notes && !notes.length ? { marginTop: NOTES_ALONE_TITLE_OFFSET } : undefined}
+          >
             <RecipeComments recipeId={recipe.id} />
           </Section>
         </View>
@@ -682,15 +690,17 @@ function Stat({
 function Section({
   title,
   action,
+  headerStyle,
   children,
 }: {
   title: string;
   action?: React.ReactNode;
+  headerStyle?: object;
   children: React.ReactNode;
 }) {
   return (
     <View style={[styles.section, styles.sectionSeparated]}>
-      <View style={styles.sectionHeader}>
+      <View style={[styles.sectionHeader, headerStyle]}>
         <Text style={styles.sectionTitle}>{title}</Text>
         {action}
       </View>
