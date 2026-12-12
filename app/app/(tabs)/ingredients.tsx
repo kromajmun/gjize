@@ -9,15 +9,14 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, groupedMembers, IngredientSummary } from '../../lib/api';
-import { colors, focusRing, radii, spacing, fonts, shadows } from '../../lib/theme';
-import { useFocus } from '../../lib/useFocus';
+import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 import { getSeasons, Season, SEASON_LABELS } from '../../lib/seasons';
 import { IngredientModal } from '../../components/IngredientModal';
+import { SearchBar } from '../../components/SearchBar';
 import { SeasonTags } from '../../components/SeasonTags';
 
 const catFridge = require('../../assets/images/cat-fridge.png');
@@ -29,7 +28,6 @@ const SEASON_FILTERS: Season[] = ['printemps', 'ete', 'automne', 'hiver'];
 export default function IngredientsScreen() {
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const searchFocus = useFocus();
   const [season, setSeason] = useState<Season | null>(null);
   const [opened, setOpened] = useState<IngredientSummary | null>(null);
 
@@ -47,6 +45,17 @@ export default function IngredientsScreen() {
     queryKey: ['ingredients', query],
     queryFn: () => api.listIngredients(query),
   });
+  // Liste complète (même cache que la modale frigo), pour des exemples stables pendant la saisie.
+  const { data: allIngredients } = useQuery({
+    queryKey: ['ingredients', ''],
+    queryFn: () => api.listIngredients(),
+  });
+
+  // Exemples qui défilent dans la barre de recherche.
+  const searchExamples = useMemo(
+    () => (allIngredients ?? []).map((i) => i.display_name.toLowerCase()),
+    [allIngredients],
+  );
 
   const ingredients = useMemo(
     () =>
@@ -80,15 +89,12 @@ export default function IngredientsScreen() {
               </View>
               <Text style={styles.ctaArrow}>→</Text>
             </Pressable>
-            <TextInput
+            <SearchBar
               value={query}
               onChangeText={setQuery}
               placeholder="Rechercher un ingrédient…"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              {...searchFocus.focusProps}
-              style={[styles.search, focusRing.none, searchFocus.focused && focusRing.borderless]}
+              examples={searchExamples}
+              template="Rechercher « {x} »…"
             />
             <View style={styles.filters}>
               <FilterChip label="Toutes" active={season === null} onPress={() => setSeason(null)} />
@@ -256,16 +262,6 @@ const styles = StyleSheet.create({
   ctaTitle: { fontFamily: fonts.display, fontSize: 22, color: colors.onAccent, letterSpacing: -0.3 },
   ctaSubtitle: { fontFamily: fonts.medium, fontSize: 13, color: colors.accentMuted, marginTop: 1 },
   ctaArrow: { fontFamily: fonts.display, fontSize: 24, color: colors.onAccent },
-  search: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    ...shadows.soft,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.text,
-  },
   filters: {
     flexDirection: 'row',
     flexWrap: 'wrap',

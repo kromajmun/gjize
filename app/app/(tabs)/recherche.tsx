@@ -13,7 +13,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -32,10 +31,10 @@ import {
   statusMeta,
 } from '../../lib/api';
 import { currentSeason, formatDuration, totalMinutesOf } from '../../lib/recipes';
-import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PotIcon, SearchIcon, SortIcon } from '../../components/Icons';
+import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PotIcon, SortIcon } from '../../components/Icons';
+import { exampleFromTitle, SearchBar } from '../../components/SearchBar';
 import { NutriScoreMini } from '../../components/NutritionCard';
-import { colors, focusRing, radii, spacing, fonts, shadows } from '../../lib/theme';
-import { useFocus } from '../../lib/useFocus';
+import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 
 type StatusFilter = 'all' | RecipeStatus;
 type MealTypeFilter = 'all' | MealType;
@@ -144,7 +143,6 @@ const persisted = {
 export default function SearchScreen() {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
-  const searchFocus = useFocus();
   const numColumns = columnsFor(windowWidth);
   const contentWidth = Math.min(windowWidth, MAX_WIDTH) - spacing.lg * 2;
   const cardWidth = (contentWidth - GRID_GAP * (numColumns - 1)) / numColumns;
@@ -173,6 +171,12 @@ export default function SearchScreen() {
     queryKey: ['recipes'],
     queryFn: api.listRecipes,
   });
+
+  // Exemples qui défilent dans la barre de recherche : titres de recettes raccourcis.
+  const searchExamples = useMemo(
+    () => (data ?? []).map((r) => exampleFromTitle(r.title)).filter(Boolean),
+    [data],
+  );
 
   // Bascule favori depuis une carte : mise à jour optimiste de la liste.
   const favoriteMutation = useMutation({
@@ -296,20 +300,13 @@ export default function SearchScreen() {
       {showControls && (
         <View style={styles.controls}>
           <View style={styles.searchRow}>
-            <View style={[styles.searchWrap, searchFocus.focused && focusRing.borderless]}>
-              <SearchIcon color={colors.textMuted} size={18} />
-              <TextInput
-                value={search}
-                onChangeText={setSearch}
-                placeholder={windowWidth < 500 ? 'Rechercher…' : 'Une recette, un ingrédient…'}
-                placeholderTextColor={colors.textMuted}
-                {...searchFocus.focusProps}
-                style={styles.search}
-                autoCapitalize="none"
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-              />
-            </View>
+            <SearchBar
+              value={search}
+              onChangeText={setSearch}
+              placeholder={windowWidth < 500 ? 'Rechercher…' : 'Une recette, un ingrédient…'}
+              examples={searchExamples}
+              style={{ flex: 1 }}
+            />
             {/* Icônes seules, bordeaux et sans fond : une pastille/un point signale un réglage actif. */}
             <HeaderIconButton
               label={activeCount > 0 ? `Filtres (${activeCount} actif${activeCount > 1 ? 's' : ''})` : 'Filtres'}
@@ -901,26 +898,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.bg,
   },
-  searchWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    ...shadows.soft,
-    paddingHorizontal: spacing.lg,
-  },
-  search: {
-    flex: 1,
-    // Sur le web, un <input> a une largeur minimale par défaut qui écrase la loupe.
-    minWidth: 0,
-    paddingVertical: spacing.md,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.text,
-    outlineStyle: 'none',
-  } as any,
   dropdownButton: {
     flex: 1,
     flexDirection: 'row',

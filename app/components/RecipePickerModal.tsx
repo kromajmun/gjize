@@ -8,15 +8,14 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { api, MealSlot, RecipeSummary } from '../lib/api';
 import { relativeDayLabel } from '../lib/dates';
 import { SLOT_LABEL, SLOTS } from '../lib/mealPlans';
 import { PotIcon } from './Icons';
-import { colors, focusRing, radii, spacing, fonts } from '../lib/theme';
-import { useFocus } from '../lib/useFocus';
+import { colors, radii, spacing, fonts } from '../lib/theme';
+import { exampleFromTitle, SearchBar } from './SearchBar';
 
 /**
  * Choisir une recette à planifier sur un jour donné (ouvert depuis le calendrier).
@@ -39,7 +38,6 @@ export function RecipePickerModal({
   error?: string | null;
 }) {
   const [search, setSearch] = useState('');
-  const searchFocus = useFocus();
   const [slot, setSlot] = useState<MealSlot>(initialSlot);
   const [lastKey, setLastKey] = useState('');
 
@@ -56,6 +54,12 @@ export function RecipePickerModal({
     queryFn: api.listRecipes,
     enabled: visible,
   });
+
+  // Exemples qui défilent dans la barre de recherche : titres de recettes raccourcis.
+  const searchExamples = useMemo(
+    () => (data ?? []).map((r) => exampleFromTitle(r.title)).filter(Boolean),
+    [data],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -91,15 +95,12 @@ export function RecipePickerModal({
             ))}
           </View>
 
-          <TextInput
+          <SearchBar
             value={search}
             onChangeText={setSearch}
             placeholder="Rechercher une recette…"
-            placeholderTextColor={colors.textMuted}
-            {...searchFocus.focusProps}
-            style={[styles.search, focusRing.none, searchFocus.focused && focusRing.bordered]}
-            autoCapitalize="none"
-            autoCorrect={false}
+            examples={searchExamples}
+            compact
           />
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -179,17 +180,6 @@ const styles = StyleSheet.create({
   slotChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   slotChipText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   slotChipTextActive: { color: colors.onAccent },
-  search: {
-    backgroundColor: colors.bg,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontFamily: fonts.regular,
-    fontSize: 15,
-    color: colors.text,
-  },
   list: { flexGrow: 0 },
   error: { color: colors.danger, fontFamily: fonts.regular, fontSize: 13 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.lg },

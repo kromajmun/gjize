@@ -10,15 +10,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, IngredientSummary } from '../lib/api';
 import { CloseIcon } from '../components/Icons';
-import { colors, focusRing, fonts, radii, shadows, spacing } from '../lib/theme';
-import { useFocus } from '../lib/useFocus';
+import { SearchBar } from '../components/SearchBar';
+import { colors, fonts, radii, shadows, spacing } from '../lib/theme';
 
 /**
  * « On a quoi dans le frigo ? » : grande modale où l'on coche les ingrédients
@@ -45,7 +44,6 @@ export default function FridgePickerModal() {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const [query, setQuery] = useState('');
-  const searchFocus = useFocus();
   const [selected, setSelected] = useState<IngredientSummary[]>([]);
   const selectedIds = useMemo(() => new Set(selected.map((i) => i.id)), [selected]);
 
@@ -54,6 +52,12 @@ export default function FridgePickerModal() {
     queryKey: ['ingredients', ''],
     queryFn: () => api.listIngredients(),
   });
+
+  // Exemples qui défilent dans la barre de recherche.
+  const searchExamples = useMemo(
+    () => (data ?? []).map((i) => i.display_name.toLowerCase()),
+    [data],
+  );
 
   const visible = useMemo(() => {
     const q = normalizeSearch(query);
@@ -119,15 +123,12 @@ export default function FridgePickerModal() {
         </View>
 
         <View style={styles.searchWrap}>
-          <TextInput
+          <SearchBar
             value={query}
             onChangeText={setQuery}
             placeholder="Rechercher un ingrédient…"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            {...searchFocus.focusProps}
-            style={[styles.search, focusRing.none, searchFocus.focused && focusRing.bordered]}
+            examples={searchExamples}
+            template="Il te reste « {x} » ?"
           />
         </View>
 
@@ -240,17 +241,6 @@ const styles = StyleSheet.create({
   },
   closeText: { fontSize: 18, color: colors.text, fontFamily: fonts.bold },
   searchWrap: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md },
-  search: {
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.text,
-  },
   content: { paddingHorizontal: spacing.xl, paddingBottom: spacing.lg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
