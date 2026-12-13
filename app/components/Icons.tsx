@@ -506,6 +506,14 @@ export function CloseIcon({ size = 20, color, strokeWidth = 2.4 }: IconProps) {
   );
 }
 
+export function ArrowLeftIcon({ size = 22, color, strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M20 12H4M10 6l-6 6 6 6" />
+    </Svg>
+  );
+}
+
 export function ChevronLeftIcon({ size = 20, color, strokeWidth = 2.6 }: IconProps) {
   return (
     <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">

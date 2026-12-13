@@ -9,6 +9,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -40,6 +41,10 @@ export default function IngredientsScreen() {
       router.setParams({ saison: undefined });
     }
   }, [saison]);
+
+  // Sur mobile le titre du bouton tient sur deux lignes : le bouton est plus
+  // haut et le frigo dépasse à peine, inutile de lui laisser autant de place.
+  const narrow = useWindowDimensions().width < 640;
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ['ingredients', query],
@@ -83,7 +88,7 @@ export default function IngredientsScreen() {
             <Pressable
               onPress={() => router.push('/frigo-choix')}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
+              style={({ pressed }) => [styles.cta, narrow && styles.ctaNarrow, pressed && styles.ctaPressed]}
             >
               {/* Le chat au frigo dépasse du bouton, comme sur « On mange quoi ? » */}
               <Image source={catFridge} style={styles.ctaCat} resizeMode="contain" />
@@ -254,6 +259,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     ...shadows.button,
   },
+  ctaNarrow: { marginTop: spacing.sm },
   ctaPressed: { transform: [{ translateY: 3 }], boxShadow: `0px 1px 0px ${colors.text}` },
   ctaCat: {
     position: 'absolute',

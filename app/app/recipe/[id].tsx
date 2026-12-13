@@ -37,6 +37,7 @@ import {
   MinusIcon,
   PencilIcon,
   TrashIcon,
+  ArrowLeftIcon,
   PeopleIcon,
   PlusIcon,
   VideoCameraIcon,
@@ -381,6 +382,27 @@ export default function RecipeScreen() {
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <Stack.Screen
         options={{
+          // Pas de logo ici : juste la flèche retour et la poubelle, pour
+          // laisser la place à la recette.
+          headerTitle: () => null,
+          // Page ouverte directement (rechargement, lien partagé) : pas
+          // d'historique, donc pas de flèche native. On en met une qui ramène
+          // à l'accueil, sinon on resterait coincé (pas de barre d'onglets ici).
+          ...(router.canGoBack()
+            ? {}
+            : {
+                headerLeft: () => (
+                  <Pressable
+                    onPress={() => router.replace('/')}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retour à l'accueil"
+                    style={({ pressed }) => [styles.homeBack, pressed && { opacity: 0.6 }]}
+                  >
+                    <ArrowLeftIcon color={colors.accent} size={24} />
+                  </Pressable>
+                ),
+              }),
           headerRight: () => (
             <DeleteHeaderButton onPress={() => setDeleteOpen(true)} />
           ),
@@ -638,7 +660,7 @@ function DeleteHeaderButton({ onPress }: { onPress: () => void }) {
           pressed && { opacity: 0.7 },
         ]}
       >
-        <TrashIcon color={colors.danger} size={18} />
+        <TrashIcon color={colors.danger} size={15} />
       </Pressable>
       {showTip && (
         <View style={styles.deleteTooltip} pointerEvents="none">
@@ -1239,20 +1261,21 @@ const styles = StyleSheet.create({
   },
   toastText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: 14, textAlign: 'center' },
   deleteHeader: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.sm + 2,
+    width: 30,
+    height: 30,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.dangerMuted,
     transitionDuration: '150ms',
   } as object,
   deleteHeaderHovered: { backgroundColor: '#F7CCC7' },
+  homeBack: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
   deleteHeaderWrap: { position: 'relative', marginRight: 12 },
   // Sous le bouton (il est en haut de l'écran), aligné à droite.
   deleteTooltip: {
     position: 'absolute',
-    top: 42,
+    top: 36,
     right: 0,
     backgroundColor: colors.text,
     borderRadius: radii.sm,
