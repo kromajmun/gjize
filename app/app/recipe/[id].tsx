@@ -98,7 +98,10 @@ const DIET_ICONS: Record<Diet, TagIconComponent> = {
 
 export default function RecipeScreen() {
   // Sur téléphone, les temps passent en cartes compactes, 3 par ligne.
-  const compactStats = useWindowDimensions().width < 520;
+  const { width: windowWidth } = useWindowDimensions();
+  const compactStats = windowWidth < 520;
+  // Assez large pour poser la photo en colonne à côté du titre plutôt qu'au-dessus.
+  const wideHeader = windowWidth >= 640;
   const params = useLocalSearchParams<{
     id: string;
     fidelity?: 'high' | 'medium' | 'low';
@@ -226,6 +229,153 @@ export default function RecipeScreen() {
   }`;
   const SourceIcon = recipe.source_platform === 'web' ? GlobeIcon : VideoCameraIcon;
 
+  const statusBlock = (
+    <View style={styles.topLeft}>
+      <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>
+      <StatusSelect
+        value={recipe.status}
+        onChange={(status) => statusMutation.mutate(status)}
+        disabled={statusMutation.isPending}
+      />
+    </View>
+  );
+  // Petits boutons, sur la même ligne que le statut.
+  const actionsBlock = (
+    <View style={styles.titleActions}>
+      <IconButton
+        label="Planifier la recette"
+        tooltip="Planifier la recette"
+        size="sm"
+        onPress={() => setPlanOpen(true)}
+        icon={() => <CalendarIcon color={colors.accent} size={16} />}
+      />
+      <IconButton
+        label={recipe.source_platform === 'web' ? 'Voir la page source' : 'Voir la vidéo source'}
+        tooltip="Voir la source"
+        size="sm"
+        onPress={() => Linking.openURL(recipe.source_url)}
+        icon={() => <SourceIcon color={colors.accent} size={16} />}
+      />
+      <ShareMenu recipeId={recipe.id} recipeTitle={recipe.title} onFeedback={setToast} size="sm" />
+      <IconButton
+        label={recipe.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+        tooltip="Favoris"
+        size="sm"
+        active={recipe.is_favorite}
+        onPress={() => tagsMutation.mutate({ is_favorite: !recipe.is_favorite })}
+        icon={({ active }) => (
+          <HeartIcon color={active ? colors.onAccent : colors.accent} filled={active} size={16} />
+        )}
+      />
+    </View>
+  );
+
+  // Catégories actives (le stylo ouvre l'édition) et temps : dans la colonne de
+  // droite à côté de la photo sur grand écran, sous le titre sinon.
+  const tagsBlock = editingTags ? (
+    // Séparateurs seulement si les 3 groupes tiennent sur une ligne :
+    // sinon un trait se retrouverait en bout de ligne.
+    <View
+      style={styles.tagIcons}
+      onLayout={(e) => setTagsInline(e.nativeEvent.layout.width >= TAGS_INLINE_WIDTH)}
+    >
+      <View style={styles.tagGroup}>
+        {SEASONS.map((o) => {
+          const active = recipe.seasons?.includes(o.value) ?? false;
+          return (
+            <TagIcon
+              key={o.value}
+              Icon={SEASON_ICONS[o.value]}
+              label={o.label}
+              active={active}
+              onPress={() =>
+                tagsMutation.mutate({
+                  seasons: active
+                    ? (recipe.seasons ?? []).filter((x) => x !== o.value)
+                    : [...(recipe.seasons ?? []), o.value],
+                })
+              }
+            />
+          );
+        })}
+      </View>
+      {tagsInline ? <View style={styles.tagDivider} /> : null}
+      <View style={styles.tagGroup}>
+        {DIETS.map((o) => {
+          const active = recipe.diets?.includes(o.value) ?? false;
+          return (
+            <TagIcon
+              key={o.value}
+              Icon={DIET_ICONS[o.value]}
+              label={o.label}
+              active={active}
+              onPress={() =>
+                tagsMutation.mutate({
+                  diets: active
+                    ? (recipe.diets ?? []).filter((d) => d !== o.value)
+                    : [...(recipe.diets ?? []), o.value],
+                })
+              }
+            />
+          );
+        })}
+      </View>
+      <TagEditButton editing onPress={() => setEditingTags(false)} />
+    </View>
+  ) : (
+    <View style={styles.tagIcons}>
+      {[
+        SEASONS.filter((o) => recipe.seasons?.includes(o.value)).map((o) => (
+          <TagIcon key={o.value} Icon={SEASON_ICONS[o.value]} label={o.label} active />
+        )),
+        DIETS.filter((o) => recipe.diets?.includes(o.value)).map((o) => (
+          <TagIcon key={o.value} Icon={DIET_ICONS[o.value]} label={o.label} active />
+        )),
+      ]
+        .filter((group) => group.length > 0)
+        .map((group, i) => (
+          <Fragment key={i}>
+            {i > 0 ? <View style={styles.tagDivider} /> : null}
+            <View style={styles.tagGroup}>{group}</View>
+          </Fragment>
+        ))}
+      <TagEditButton
+        editing={false}
+        empty={!recipe.seasons?.length && !recipe.diets?.length}
+        onPress={() => setEditingTags(true)}
+      />
+    </View>
+  );
+  // Dans la colonne de droite, les temps passent aussi en cartes compactes.
+  const statsCompact = compactStats || Boolean(recipe.thumbnail_url && wideHeader);
+  const statsBlock = (totalMinutes || ovenTemps.length > 0) && (
+    <View style={[styles.statsRow, statsCompact && styles.statsRowCompact]}>
+      {/* Total seulement si préparation ET cuisson sont connues (0 compris) :
+          sinon il recopierait l'une des deux et serait trompeur. */}
+      {recipe.prep_time_minutes != null && recipe.cook_time_minutes != null && totalMinutes ? (
+        <Stat compact={statsCompact} Icon={ClockIcon} label="Temps total" value={approx(totalMinutes)} />
+      ) : null}
+      {recipe.prep_time_minutes ? (
+        <Stat compact={statsCompact} Icon={WhiskIcon} label="Préparation" value={approx(recipe.prep_time_minutes)} />
+      ) : null}
+      {recipe.cook_time_minutes ? (
+        <Stat compact={statsCompact} Icon={FlameIcon} label="Cuisson" value={approx(recipe.cook_time_minutes)} />
+      ) : null}
+      {recipe.rest_time_minutes ? (
+        <Stat compact={statsCompact} Icon={HourglassIcon} label="Repos" value={formatDuration(recipe.rest_time_minutes)} />
+      ) : null}
+      {ovenTemps.length > 0 ? (
+        <Stat
+          compact={statsCompact}
+          Icon={OvenIcon}
+          label="Four"
+          value={`${ovenTemps.join(' → ')} °C`}
+          tooltip={airFryerTip}
+        />
+      ) : null}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <Stack.Screen
@@ -247,8 +397,22 @@ export default function RecipeScreen() {
         onConfirm={() => deleteMutation.mutate()}
       />
       <ScrollView contentContainerStyle={styles.content}>
-        {recipe.thumbnail_url && (
+        {recipe.thumbnail_url && !wideHeader && (
           <Image source={{ uri: recipe.thumbnail_url }} style={styles.hero} />
+        )}
+        {recipe.thumbnail_url && wideHeader && (
+          <View style={styles.headerWide}>
+            <Image source={{ uri: recipe.thumbnail_url }} style={styles.heroSide} />
+            <View style={styles.headerWideInfo}>
+              <View style={styles.topRow}>
+                {statusBlock}
+                {actionsBlock}
+              </View>
+              <Text style={styles.title}>{recipe.title}</Text>
+              {tagsBlock}
+              {statsBlock}
+            </View>
+          </View>
         )}
 
         <View style={styles.body}>
@@ -259,146 +423,24 @@ export default function RecipeScreen() {
               onDismiss={() => setShowFidelity(false)}
             />
           )}
-          <View style={styles.topRow}>
-            <View style={styles.topLeft}>
-              <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>
-              <StatusSelect
-                value={recipe.status}
-                onChange={(status) => statusMutation.mutate(status)}
-                disabled={statusMutation.isPending}
-              />
-            </View>
-            <View style={styles.titleActions}>
-              <IconButton
-                label="Planifier la recette"
-                tooltip="Planifier la recette"
-                onPress={() => setPlanOpen(true)}
-                icon={() => <CalendarIcon color={colors.accent} size={20} />}
-              />
-              <IconButton
-                label={recipe.source_platform === 'web' ? 'Voir la page source' : 'Voir la vidéo source'}
-                tooltip="Voir la source"
-                onPress={() => Linking.openURL(recipe.source_url)}
-                icon={() => <SourceIcon color={colors.accent} size={20} />}
-              />
-              <ShareMenu recipeId={recipe.id} recipeTitle={recipe.title} onFeedback={setToast} />
-              <IconButton
-                label={recipe.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-                tooltip="Favoris"
-                active={recipe.is_favorite}
-                onPress={() => tagsMutation.mutate({ is_favorite: !recipe.is_favorite })}
-                icon={({ active }) => (
-                  <HeartIcon color={active ? colors.onAccent : colors.accent} filled={active} size={20} />
-                )}
-              />
-            </View>
-          </View>
-          <Text style={styles.title}>{recipe.title}</Text>
+          {!(recipe.thumbnail_url && wideHeader) && (
+            <>
+              <View style={styles.topRow}>
+                {statusBlock}
+                {actionsBlock}
+              </View>
+              <Text style={styles.title}>{recipe.title}</Text>
+            </>
+          )}
 
           {/* Seules les catégories actives sont affichées ; le stylo ouvre l'édition
               (toutes les icônes, cliquables). Pas de profil healthy / gourmand ici :
               il doublonnerait le Nutri-Score de la section Nutrition. */}
-          {editingTags ? (
-            // Séparateurs seulement si les 3 groupes tiennent sur une ligne :
-            // sinon un trait se retrouverait en bout de ligne.
-            <View
-              style={styles.tagIcons}
-              onLayout={(e) => setTagsInline(e.nativeEvent.layout.width >= TAGS_INLINE_WIDTH)}
-            >
-              <View style={styles.tagGroup}>
-                {SEASONS.map((o) => {
-                  const active = recipe.seasons?.includes(o.value) ?? false;
-                  return (
-                    <TagIcon
-                      key={o.value}
-                      Icon={SEASON_ICONS[o.value]}
-                      label={o.label}
-                      active={active}
-                      onPress={() =>
-                        tagsMutation.mutate({
-                          seasons: active
-                            ? (recipe.seasons ?? []).filter((x) => x !== o.value)
-                            : [...(recipe.seasons ?? []), o.value],
-                        })
-                      }
-                    />
-                  );
-                })}
-              </View>
-              {tagsInline ? <View style={styles.tagDivider} /> : null}
-              <View style={styles.tagGroup}>
-                {DIETS.map((o) => {
-                  const active = recipe.diets?.includes(o.value) ?? false;
-                  return (
-                    <TagIcon
-                      key={o.value}
-                      Icon={DIET_ICONS[o.value]}
-                      label={o.label}
-                      active={active}
-                      onPress={() =>
-                        tagsMutation.mutate({
-                          diets: active
-                            ? (recipe.diets ?? []).filter((d) => d !== o.value)
-                            : [...(recipe.diets ?? []), o.value],
-                        })
-                      }
-                    />
-                  );
-                })}
-              </View>
-              <TagEditButton editing onPress={() => setEditingTags(false)} />
-            </View>
-          ) : (
-            <View style={styles.tagIcons}>
-              {[
-                SEASONS.filter((o) => recipe.seasons?.includes(o.value)).map((o) => (
-                  <TagIcon key={o.value} Icon={SEASON_ICONS[o.value]} label={o.label} active />
-                )),
-                DIETS.filter((o) => recipe.diets?.includes(o.value)).map((o) => (
-                  <TagIcon key={o.value} Icon={DIET_ICONS[o.value]} label={o.label} active />
-                )),
-              ]
-                .filter((group) => group.length > 0)
-                .map((group, i) => (
-                  <Fragment key={i}>
-                    {i > 0 ? <View style={styles.tagDivider} /> : null}
-                    <View style={styles.tagGroup}>{group}</View>
-                  </Fragment>
-                ))}
-              <TagEditButton
-                editing={false}
-                empty={!recipe.seasons?.length && !recipe.diets?.length}
-                onPress={() => setEditingTags(true)}
-              />
-            </View>
-          )}
-
-          {(totalMinutes || ovenTemps.length > 0) && (
-            <View style={[styles.statsRow, compactStats && styles.statsRowCompact]}>
-              {/* Total seulement si préparation ET cuisson sont connues (0 compris) :
-                  sinon il recopierait l'une des deux et serait trompeur. */}
-              {recipe.prep_time_minutes != null && recipe.cook_time_minutes != null && totalMinutes ? (
-                <Stat compact={compactStats} Icon={ClockIcon} label="Temps total" value={approx(totalMinutes)} />
-              ) : null}
-              {recipe.prep_time_minutes ? (
-                <Stat compact={compactStats} Icon={WhiskIcon} label="Préparation" value={approx(recipe.prep_time_minutes)} />
-              ) : null}
-              {recipe.cook_time_minutes ? (
-                <Stat compact={compactStats} Icon={FlameIcon} label="Cuisson" value={approx(recipe.cook_time_minutes)} />
-              ) : null}
-              {recipe.rest_time_minutes ? (
-                <Stat compact={compactStats} Icon={HourglassIcon} label="Repos" value={formatDuration(recipe.rest_time_minutes)} />
-              ) : null}
-              {ovenTemps.length > 0 ? (
-                <Stat
-                  compact={compactStats}
-                  Icon={OvenIcon}
-                  label="Four"
-                  value={`${ovenTemps.join(' → ')} °C`}
-                  tooltip={airFryerTip}
-                />
-              ) : null}
-            </View>
+          {!(recipe.thumbnail_url && wideHeader) && (
+            <>
+              {tagsBlock}
+              {statsBlock}
+            </>
           )}
 
           {recipe.steps.length > 0 ? (
@@ -921,14 +963,31 @@ const styles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: 'center',
   },
+  // 4:5 : les vidéos de recettes sont verticales, le plat reste entier au centre.
   hero: {
     width: '100%',
-    aspectRatio: 16 / 9,
+    aspectRatio: 4 / 5,
     backgroundColor: colors.accentMuted,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
   },
   body: { padding: spacing.lg, gap: spacing.lg },
+  // zIndex : le menu du statut doit passer au-dessus du contenu en dessous.
+  headerWide: {
+    flexDirection: 'row',
+    gap: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    alignItems: 'flex-start',
+    zIndex: 5,
+  },
+  heroSide: {
+    width: '40%',
+    aspectRatio: 4 / 5,
+    borderRadius: 28,
+    backgroundColor: colors.accentMuted,
+  },
+  headerWideInfo: { flex: 1, gap: spacing.lg, paddingTop: spacing.sm, zIndex: 5 },
   eyebrow: {
     alignSelf: 'flex-start',
     fontSize: 11,
@@ -952,7 +1011,7 @@ const styles = StyleSheet.create({
   },
   // zIndex : les infobulles des boutons doivent passer au-dessus du titre.
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, zIndex: 5 },
-  titleActions: { flexDirection: 'row', gap: spacing.sm },
+  titleActions: { flexDirection: 'row', gap: 6 },
   topLeft: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, flexShrink: 1 },
   statsRow: {
     flexDirection: 'row',

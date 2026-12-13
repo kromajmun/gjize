@@ -7,6 +7,7 @@ import { colors, fonts, radii, spacing } from '../lib/theme';
  * Au survol : fond rosé, petit saut vers le haut, ombre pleine bordeaux et
  * infobulle `tooltip` sous le bouton (masquée quand le bouton est `active`
  * avec `hideTooltipWhenActive`, ex. menu Partager ouvert).
+ * `size="sm"` : version compacte, à côté du statut dans l'en-tête de la fiche.
  */
 export function IconButton({
   icon,
@@ -15,6 +16,7 @@ export function IconButton({
   active = false,
   tooltip,
   hideTooltipWhenActive = false,
+  size = 'md',
   ref,
 }: {
   icon: (state: { active: boolean; hovered: boolean }) => React.ReactNode;
@@ -23,6 +25,7 @@ export function IconButton({
   active?: boolean;
   tooltip?: string;
   hideTooltipWhenActive?: boolean;
+  size?: 'md' | 'sm';
   ref?: Ref<View>;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -40,6 +43,7 @@ export function IconButton({
         accessibilityState={{ selected: active }}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
           styles.button,
+          size === 'sm' && styles.buttonSm,
           hovered && styles.hovered,
           active && styles.active,
           pressed && styles.pressed,
@@ -48,7 +52,7 @@ export function IconButton({
         {icon({ active, hovered })}
       </Pressable>
       {showTip && (
-        <View style={styles.tooltip} pointerEvents="none">
+        <View style={[styles.tooltip, size === 'sm' && styles.tooltipSm]} pointerEvents="none">
           <Text style={styles.tooltipText}>{tooltip}</Text>
         </View>
       )}
@@ -66,6 +70,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
   },
+  tooltipSm: { top: 40 },
   tooltipText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: 12, whiteSpace: 'nowrap' } as object,
   button: {
     width: 42,
@@ -79,6 +84,7 @@ const styles = StyleSheet.create({
     transitionDuration: '150ms',
     transitionProperty: 'transform, box-shadow, background-color, border-color',
   } as object,
+  buttonSm: { width: 34, height: 34, borderRadius: radii.sm },
   hovered: {
     backgroundColor: colors.accentMuted,
     borderColor: colors.accent,

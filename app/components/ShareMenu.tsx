@@ -64,10 +64,12 @@ export function ShareMenu({
   recipeId,
   recipeTitle,
   onFeedback,
+  size = 'md',
 }: {
   recipeId: string;
   recipeTitle: string;
   onFeedback: (message: string) => void;
+  size?: 'md' | 'sm';
 }) {
   const url = recipeUrl(recipeId);
 
@@ -116,6 +118,7 @@ export function ShareMenu({
       copyLabel="Copier le lien"
       onCopy={copyLink}
       onMessenger={shareOnMessenger}
+      size={size}
     />
   );
 }
@@ -178,12 +181,14 @@ function ShareMenuButton({
   copyIcon = <LinkIcon color={colors.accent} />,
   onCopy,
   onMessenger,
+  size = 'md',
 }: {
   buttonLabel: string;
   copyLabel: string;
   copyIcon?: React.ReactNode;
   onCopy: () => void | Promise<void>;
   onMessenger: () => void | Promise<void>;
+  size?: 'md' | 'sm';
 }) {
   const buttonRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
@@ -209,8 +214,11 @@ function ShareMenuButton({
         label={buttonLabel}
         tooltip="Partager"
         hideTooltipWhenActive
+        size={size}
         active={anchor !== null}
-        icon={({ active }) => <ShareIcon color={active ? colors.onAccent : colors.accent} size={20} />}
+        icon={({ active }) => (
+          <ShareIcon color={active ? colors.onAccent : colors.accent} size={size === 'sm' ? 16 : 20} />
+        )}
       />
       <Modal visible={anchor !== null} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Fermer le menu" />
