@@ -65,11 +65,13 @@ export function ShareMenu({
   recipeTitle,
   onFeedback,
   size = 'md',
+  bare = false,
 }: {
   recipeId: string;
   recipeTitle: string;
   onFeedback: (message: string) => void;
   size?: 'md' | 'sm';
+  bare?: boolean;
 }) {
   const url = recipeUrl(recipeId);
 
@@ -119,6 +121,7 @@ export function ShareMenu({
       onCopy={copyLink}
       onMessenger={shareOnMessenger}
       size={size}
+      bare={bare}
     />
   );
 }
@@ -182,6 +185,7 @@ function ShareMenuButton({
   onCopy,
   onMessenger,
   size = 'md',
+  bare = false,
 }: {
   buttonLabel: string;
   copyLabel: string;
@@ -189,6 +193,7 @@ function ShareMenuButton({
   onCopy: () => void | Promise<void>;
   onMessenger: () => void | Promise<void>;
   size?: 'md' | 'sm';
+  bare?: boolean;
 }) {
   const buttonRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
@@ -215,6 +220,7 @@ function ShareMenuButton({
         tooltip="Partager"
         hideTooltipWhenActive
         size={size}
+        bare={bare}
         active={anchor !== null}
         icon={({ active }) => (
           <ShareIcon color={active ? colors.onAccent : colors.accent} size={size === 'sm' ? 16 : 20} />

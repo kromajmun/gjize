@@ -498,10 +498,30 @@ export function HourglassIcon({ size = 18, color, strokeWidth = 2 }: IconProps) 
   );
 }
 
+/** Trois points : ouvre un menu d'actions. */
+export function MoreIcon({ size = 20, color }: IconProps) {
+  return (
+    <Svg {...base(size)} fill={color}>
+      <Circle cx={5.5} cy={12} r={1.9} />
+      <Circle cx={12} cy={12} r={1.9} />
+      <Circle cx={18.5} cy={12} r={1.9} />
+    </Svg>
+  );
+}
+
 export function CloseIcon({ size = 20, color, strokeWidth = 2.4 }: IconProps) {
   return (
     <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round">
       <Path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  );
+}
+
+/** Flèche en diagonale : lien qui ouvre une page externe. */
+export function ArrowUpRightIcon({ size = 16, color, strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M7 17L17 7M9 7h8v8" />
     </Svg>
   );
 }

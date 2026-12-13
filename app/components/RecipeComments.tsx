@@ -12,7 +12,13 @@ const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Commentaires personnels sur une recette : liste + saisie, sous les étapes. */
-export function RecipeComments({ recipeId }: { recipeId: string }) {
+export function RecipeComments({
+  recipeId,
+  extraAction,
+}: {
+  recipeId: string;
+  extraAction?: React.ReactNode; // à gauche de la ligne du bouton « Ajouter »
+}) {
   const queryClient = useQueryClient();
   const queryKey = ['recipe-comments', recipeId];
   const [draft, setDraft] = useState('');
@@ -103,6 +109,8 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
         <Image source={CAT_IMAGE} style={styles.cat} accessibilityElementsHidden />
       </View>
       {addMutation.error && <Text style={styles.error}>{(addMutation.error as Error).message}</Text>}
+      <View style={styles.footer}>
+      {extraAction}
       <Pressable
         onPress={submit}
         disabled={!trimmed || addMutation.isPending}
@@ -114,6 +122,7 @@ export function RecipeComments({ recipeId }: { recipeId: string }) {
       >
         <Text style={styles.submitText}>{addMutation.isPending ? 'Enregistrement…' : 'Ajouter'}</Text>
       </Pressable>
+      </View>
     </View>
   );
 }
@@ -184,8 +193,10 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     lineHeight: 20,
   },
+  // Action annexe à gauche, « Ajouter » toujours calé à droite.
+  footer: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   submit: {
-    alignSelf: 'flex-end',
+    marginLeft: 'auto',
     backgroundColor: colors.accent,
     borderRadius: radii.pill,
     paddingHorizontal: spacing.xl,

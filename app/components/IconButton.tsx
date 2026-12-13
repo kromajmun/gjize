@@ -17,6 +17,7 @@ export function IconButton({
   tooltip,
   hideTooltipWhenActive = false,
   size = 'md',
+  bare = false,
   ref,
 }: {
   icon: (state: { active: boolean; hovered: boolean }) => React.ReactNode;
@@ -26,6 +27,7 @@ export function IconButton({
   tooltip?: string;
   hideTooltipWhenActive?: boolean;
   size?: 'md' | 'sm';
+  bare?: boolean; // sans fond ni bordure (dans un bandeau)
   ref?: Ref<View>;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -44,7 +46,8 @@ export function IconButton({
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
           styles.button,
           size === 'sm' && styles.buttonSm,
-          hovered && styles.hovered,
+          bare && styles.bare,
+          hovered && (bare ? styles.bareHovered : styles.hovered),
           active && styles.active,
           pressed && styles.pressed,
         ]}
@@ -91,6 +94,8 @@ const styles = StyleSheet.create({
     transform: [{ translateY: -2 }, { rotate: '-4deg' }],
     boxShadow: `0px 3px 0px ${colors.accent}`,
   },
+  bare: { backgroundColor: 'transparent', borderColor: 'transparent', borderRadius: 17 },
+  bareHovered: { backgroundColor: 'rgba(122, 22, 49, 0.08)' },
   active: { backgroundColor: colors.accent, borderColor: colors.accent },
   pressed: { transform: [{ translateY: 1 }, { scale: 0.94 }], boxShadow: 'none' },
 });

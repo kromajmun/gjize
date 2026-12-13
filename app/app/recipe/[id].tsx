@@ -38,6 +38,7 @@ import {
   PencilIcon,
   TrashIcon,
   ArrowLeftIcon,
+  ArrowUpRightIcon,
   PeopleIcon,
   PlusIcon,
   VideoCameraIcon,
@@ -58,6 +59,7 @@ import { StatusSelect } from '../../components/StatusSelect';
 import { ShareMenu } from '../../components/ShareMenu';
 import { IconButton } from '../../components/IconButton';
 import { SourceAuthorChip } from '../../components/SourceAuthorChip';
+import { RecipePhotoHeader } from '../../components/RecipePhotoHeader';
 import { NOTES_ALONE_TITLE_OFFSET, RecipeComments } from '../../components/RecipeComments';
 import { NutritionCard } from '../../components/NutritionCard';
 import {
@@ -97,6 +99,9 @@ const DIET_ICONS: Record<Diet, TagIconComponent> = {
   sans_gluten: GlutenFreeIcon,
   sans_lactose: LactoseFreeIcon,
 };
+
+// Texte et pictos clairs posés sur la photo (en-tête mobile).
+const PHOTO_TEXT = '#FFF8F6';
 
 export default function RecipeScreen() {
   // Sur téléphone, les temps passent en cartes compactes, 3 par ligne.
@@ -231,9 +236,13 @@ export default function RecipeScreen() {
   }`;
   const SourceIcon = recipe.source_platform === 'web' ? GlobeIcon : VideoCameraIcon;
 
+  // Essai mobile : photo en en-tête avec type, titre, retour et poubelle posés dessus.
+  const photoHeader = compactStats && Boolean(recipe.thumbnail_url);
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
   const statusBlock = (
     <View style={styles.topLeft}>
-      <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>
+      {!photoHeader && <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>}
       <StatusSelect
         value={recipe.status}
         onChange={(status) => statusMutation.mutate(status)}
@@ -248,21 +257,26 @@ export default function RecipeScreen() {
         label="Planifier la recette"
         tooltip="Planifier la recette"
         size="sm"
+        bare={photoHeader}
         onPress={() => setPlanOpen(true)}
         icon={() => <CalendarIcon color={colors.accent} size={16} />}
       />
-      <IconButton
-        label={recipe.source_platform === 'web' ? 'Voir la page source' : 'Voir la vidéo source'}
-        tooltip="Voir la source"
-        size="sm"
-        onPress={() => Linking.openURL(recipe.source_url)}
-        icon={() => <SourceIcon color={colors.accent} size={16} />}
-      />
-      <ShareMenu recipeId={recipe.id} recipeTitle={recipe.title} onFeedback={setToast} size="sm" />
+      {/* En-tête photo mobile : la source est un lien sous la photo, à côté de l'auteur. */}
+      {!photoHeader && (
+        <IconButton
+          label={recipe.source_platform === 'web' ? 'Voir la page source' : 'Voir la vidéo source'}
+          tooltip="Voir la source"
+          size="sm"
+          onPress={() => Linking.openURL(recipe.source_url)}
+          icon={() => <SourceIcon color={colors.accent} size={16} />}
+        />
+      )}
+      <ShareMenu recipeId={recipe.id} recipeTitle={recipe.title} onFeedback={setToast} size="sm" bare={photoHeader} />
       <IconButton
         label={recipe.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
         tooltip="Favoris"
         size="sm"
+        bare={photoHeader}
         active={recipe.is_favorite}
         onPress={() => tagsMutation.mutate({ is_favorite: !recipe.is_favorite })}
         icon={({ active }) => (
@@ -286,6 +300,7 @@ export default function RecipeScreen() {
           const active = recipe.seasons?.includes(o.value) ?? false;
           return (
             <TagIcon
+              onPhoto={photoHeader}
               key={o.value}
               Icon={SEASON_ICONS[o.value]}
               label={o.label}
@@ -301,12 +316,13 @@ export default function RecipeScreen() {
           );
         })}
       </View>
-      {tagsInline ? <View style={styles.tagDivider} /> : null}
+      {tagsInline ? <View style={[styles.tagDivider, photoHeader && styles.tagDividerOnPhoto]} /> : null}
       <View style={styles.tagGroup}>
         {DIETS.map((o) => {
           const active = recipe.diets?.includes(o.value) ?? false;
           return (
             <TagIcon
+              onPhoto={photoHeader}
               key={o.value}
               Icon={DIET_ICONS[o.value]}
               label={o.label}
@@ -322,27 +338,28 @@ export default function RecipeScreen() {
           );
         })}
       </View>
-      <TagEditButton editing onPress={() => setEditingTags(false)} />
+      <TagEditButton editing onPhoto={photoHeader} onPress={() => setEditingTags(false)} />
     </View>
   ) : (
     <View style={styles.tagIcons}>
       {[
         SEASONS.filter((o) => recipe.seasons?.includes(o.value)).map((o) => (
-          <TagIcon key={o.value} Icon={SEASON_ICONS[o.value]} label={o.label} active />
+          <TagIcon onPhoto={photoHeader} key={o.value} Icon={SEASON_ICONS[o.value]} label={o.label} active />
         )),
         DIETS.filter((o) => recipe.diets?.includes(o.value)).map((o) => (
-          <TagIcon key={o.value} Icon={DIET_ICONS[o.value]} label={o.label} active />
+          <TagIcon onPhoto={photoHeader} key={o.value} Icon={DIET_ICONS[o.value]} label={o.label} active />
         )),
       ]
         .filter((group) => group.length > 0)
         .map((group, i) => (
           <Fragment key={i}>
-            {i > 0 ? <View style={styles.tagDivider} /> : null}
+            {i > 0 ? <View style={[styles.tagDivider, photoHeader && styles.tagDividerOnPhoto]} /> : null}
             <View style={styles.tagGroup}>{group}</View>
           </Fragment>
         ))}
       <TagEditButton
         editing={false}
+        onPhoto={photoHeader}
         empty={!recipe.seasons?.length && !recipe.diets?.length}
         onPress={() => setEditingTags(true)}
       />
@@ -382,6 +399,7 @@ export default function RecipeScreen() {
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <Stack.Screen
         options={{
+          headerShown: !photoHeader,
           // Pas de logo ici : juste la flèche retour et la poubelle, pour
           // laisser la place à la recette.
           headerTitle: () => null,
@@ -420,7 +438,33 @@ export default function RecipeScreen() {
         onConfirm={() => deleteMutation.mutate()}
       />
       <ScrollView contentContainerStyle={styles.content}>
-        {recipe.thumbnail_url && !wideHeader && (
+        {recipe.thumbnail_url && photoHeader && (
+          <>
+            <RecipePhotoHeader
+              uri={recipe.thumbnail_url}
+              title={recipe.title}
+              mealLabel={MEAL_TYPE_LABEL[recipe.meal_type]}
+              onBack={goBack}
+              actions={actionsBlock}
+            >
+              {tagsBlock}
+            </RecipePhotoHeader>
+            <View style={styles.heroSourceRow}>
+              <SourceAuthorChip recipe={recipe} />
+              <Pressable
+                onPress={() => Linking.openURL(recipe.source_url)}
+                accessibilityRole="link"
+                accessibilityLabel={recipe.source_platform === 'web' ? 'Voir la page source' : 'Voir la vidéo source'}
+                hitSlop={8}
+                style={({ pressed }) => [styles.sourceLink, pressed && { opacity: 0.6 }]}
+              >
+                <Text style={styles.sourceLinkText}>Voir la source</Text>
+                <ArrowUpRightIcon color={colors.accent} size={14} />
+              </Pressable>
+            </View>
+          </>
+        )}
+        {recipe.thumbnail_url && !wideHeader && !photoHeader && (
           <>
             <Image source={{ uri: recipe.thumbnail_url }} style={styles.hero} />
             <SourceAuthorChip recipe={recipe} style={styles.heroAuthor} />
@@ -456,9 +500,9 @@ export default function RecipeScreen() {
             <>
               <View style={styles.topRow}>
                 {statusBlock}
-                {actionsBlock}
+                {!photoHeader && actionsBlock}
               </View>
-              <Text style={styles.title}>{recipe.title}</Text>
+              {!photoHeader && <Text style={styles.title}>{recipe.title}</Text>}
             </>
           )}
 
@@ -467,7 +511,7 @@ export default function RecipeScreen() {
               il doublonnerait le Nutri-Score de la section Nutrition. */}
           {!(recipe.thumbnail_url && wideHeader) && (
             <>
-              {tagsBlock}
+              {!photoHeader && tagsBlock}
               {statsBlock}
             </>
           )}
@@ -573,8 +617,25 @@ export default function RecipeScreen() {
             title="Notes perso"
             headerStyle={notes && !notes.length ? { marginTop: NOTES_ALONE_TITLE_OFFSET } : undefined}
           >
-            <RecipeComments recipeId={recipe.id} />
+            <RecipeComments
+              recipeId={recipe.id}
+              // En-tête photo mobile : plus de poubelle en haut, la suppression
+              // devient un lien discret à gauche du bouton « Ajouter ».
+              extraAction={
+                photoHeader ? (
+                  <Pressable
+                    onPress={() => setDeleteOpen(true)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.deleteLink, pressed && { opacity: 0.6 }]}
+                  >
+                    <TrashIcon color={colors.danger} size={14} />
+                    <Text style={styles.deleteLinkText}>Supprimer la recette</Text>
+                  </Pressable>
+                ) : undefined
+              }
+            />
           </Section>
+
         </View>
       </ScrollView>
       {toast && (
@@ -602,11 +663,13 @@ function TagIcon({
   Icon,
   label,
   active,
+  onPhoto,
   onPress,
 }: {
   Icon: TagIconComponent;
   label: string;
   active: boolean;
+  onPhoto?: boolean; // posée sur la photo (en-tête mobile) : picto blanc, sans fond
   onPress?: () => void; // absent → pastille en lecture seule
 }) {
   const [showTip, setShowTip] = useState(false);
@@ -625,11 +688,13 @@ function TagIcon({
         style={({ pressed }) => [
           styles.tagIcon,
           active && styles.tagIconActive,
+          onPhoto && styles.tagIconOnPhoto,
+          onPhoto && !active && { opacity: 0.4 },
           readOnly && styles.tagIconReadOnly,
           !readOnly && pressed && { opacity: 0.7, transform: [{ scale: 0.92 }] },
         ]}
       >
-        <Icon color={active ? colors.onAccent : colors.textMuted} size={16} />
+        <Icon color={onPhoto ? PHOTO_TEXT : active ? colors.onAccent : colors.textMuted} size={onPhoto ? 19 : 16} />
       </Pressable>
       {showTip && (
         <View style={styles.tooltip} pointerEvents="none">
@@ -672,7 +737,17 @@ function DeleteHeaderButton({ onPress }: { onPress: () => void }) {
 }
 
 /** Stylo pour ouvrir l'édition des catégories, coche pour la fermer. */
-function TagEditButton({ editing, empty, onPress }: { editing: boolean; empty?: boolean; onPress: () => void }) {
+function TagEditButton({
+  editing,
+  empty,
+  onPhoto,
+  onPress,
+}: {
+  editing: boolean;
+  empty?: boolean;
+  onPhoto?: boolean; // posé sur la photo (en-tête mobile) : version claire
+  onPress: () => void;
+}) {
   const [showTip, setShowTip] = useState(false);
   const label = editing ? 'Terminer' : 'Modifier les catégories';
   return (
@@ -688,6 +763,7 @@ function TagEditButton({ editing, empty, onPress }: { editing: boolean; empty?: 
           return [
             styles.tagEdit,
             empty && !editing && styles.tagEditWide,
+            onPhoto && styles.tagEditOnPhoto,
             editing && styles.tagEditDone,
             hovered && (editing ? styles.tagEditDoneHovered : styles.tagEditHovered),
             state.pressed && { opacity: 0.7 },
@@ -698,8 +774,10 @@ function TagEditButton({ editing, empty, onPress }: { editing: boolean; empty?: 
           <CheckIcon color={colors.success} size={16} />
         ) : (
           <>
-            <PencilIcon color={colors.accent} size={16} />
-            {empty ? <Text style={styles.tagEditText}>Ajouter des catégories</Text> : null}
+            <PencilIcon color={onPhoto ? PHOTO_TEXT : colors.accent} size={16} />
+            {empty ? (
+              <Text style={[styles.tagEditText, onPhoto && { color: PHOTO_TEXT }]}>Ajouter des catégories</Text>
+            ) : null}
           </>
         )}
       </Pressable>
@@ -1001,6 +1079,17 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 32,
   },
   body: { padding: spacing.lg, gap: spacing.lg },
+  deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: spacing.sm, marginTop: spacing.xl },
+  deleteLinkText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.danger, textDecorationLine: 'underline' },
+  heroSourceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    marginHorizontal: spacing.lg,
+  },
+  sourceLink: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
+  sourceLinkText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.accent, textDecorationLine: 'underline' },
   heroAuthor: { marginTop: spacing.sm, marginLeft: spacing.lg },
   // zIndex : le menu du statut doit passer au-dessus du contenu en dessous.
   headerWide: {
@@ -1122,12 +1211,15 @@ const styles = StyleSheet.create({
     transitionDuration: '150ms',
   } as object,
   tagEditWide: { paddingHorizontal: spacing.md },
+  tagEditOnPhoto: { borderColor: 'rgba(255, 248, 246, 0.6)' },
+  tagDividerOnPhoto: { backgroundColor: 'rgba(255, 248, 246, 0.35)' },
   tagEditHovered: { borderColor: colors.accent, backgroundColor: colors.accentMuted },
   // Même pastille pointillée que le stylo, en vert basilic.
   tagEditDone: { borderColor: '#B7CDB2', width: 28 },
   tagEditDoneHovered: { borderColor: colors.success, backgroundColor: colors.successMuted },
   tagEditText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.accent },
   tagIconReadOnly: { cursor: 'default' } as any,
+  tagIconOnPhoto: { backgroundColor: 'transparent', borderColor: 'transparent', width: 26 },
   tagIconActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   tooltip: {
     position: 'absolute',
