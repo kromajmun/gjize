@@ -102,6 +102,8 @@ const DIET_ICONS: Record<Diet, TagIconComponent> = {
 
 // Texte et pictos clairs posés sur la photo (en-tête mobile).
 const PHOTO_TEXT = '#FFF8F6';
+// Essai : en-tête photo aussi sur ordinateur et tablette.
+const PHOTO_HEADER_ON_DESKTOP = true;
 
 export default function RecipeScreen() {
   // Sur téléphone, les temps passent en cartes compactes, 3 par ligne.
@@ -237,7 +239,11 @@ export default function RecipeScreen() {
   const SourceIcon = recipe.source_platform === 'web' ? GlobeIcon : VideoCameraIcon;
 
   // Essai mobile : photo en en-tête avec type, titre, retour et poubelle posés dessus.
-  const photoHeader = compactStats && Boolean(recipe.thumbnail_url);
+  // En-tête photo (titre, icônes, sceau et actions posés sur la photo) : sur
+  // mobile, et à l'essai sur grand écran (PHOTO_HEADER_ON_DESKTOP).
+  const photoHeader = (compactStats || PHOTO_HEADER_ON_DESKTOP) && Boolean(recipe.thumbnail_url);
+  // Ancienne mise en page grand écran : photo en colonne à côté du titre.
+  const sideHeader = Boolean(recipe.thumbnail_url) && wideHeader && !photoHeader;
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   // Statut affiché comme un sceau sur la photo : validée ou non (« à tester »,
@@ -375,7 +381,7 @@ export default function RecipeScreen() {
     </View>
   );
   // Dans la colonne de droite, les temps passent aussi en cartes compactes.
-  const statsCompact = compactStats || Boolean(recipe.thumbnail_url && wideHeader);
+  const statsCompact = compactStats || sideHeader;
   const statsBlock = (totalMinutes || ovenTemps.length > 0) && (
     <View style={[styles.statsRow, statsCompact && styles.statsRowCompact]}>
       {/* Total seulement si préparation ET cuisson sont connues (0 compris) :
@@ -456,6 +462,7 @@ export default function RecipeScreen() {
               onBack={goBack}
               actions={actionsBlock}
               seal={seal}
+              wide={!compactStats}
             >
               {tagsBlock}
             </RecipePhotoHeader>
@@ -483,7 +490,7 @@ export default function RecipeScreen() {
             <SourceAuthorChip recipe={recipe} style={styles.heroAuthor} />
           </>
         )}
-        {recipe.thumbnail_url && wideHeader && (
+        {sideHeader && recipe.thumbnail_url && (
           <View style={styles.headerWide}>
             <View style={styles.heroSideColumn}>
               <View>
@@ -512,7 +519,7 @@ export default function RecipeScreen() {
               onDismiss={() => setShowFidelity(false)}
             />
           )}
-          {!(recipe.thumbnail_url && wideHeader) && (
+          {!sideHeader && (
             <>
               {!photoHeader && (
                 <View style={styles.topRow}>
@@ -527,7 +534,7 @@ export default function RecipeScreen() {
           {/* Seules les catégories actives sont affichées ; le stylo ouvre l'édition
               (toutes les icônes, cliquables). Pas de profil healthy / gourmand ici :
               il doublonnerait le Nutri-Score de la section Nutrition. */}
-          {!(recipe.thumbnail_url && wideHeader) && (
+          {!sideHeader && (
             <>
               {!photoHeader && tagsBlock}
               {statsBlock}
@@ -741,7 +748,7 @@ function TagIcon({
         <Icon color={onPhoto ? PHOTO_TEXT : active ? colors.onAccent : colors.textMuted} size={onPhoto ? 19 : 16} />
       </Pressable>
       {showTip && (
-        <View style={styles.tooltip} pointerEvents="none">
+        <View style={[styles.tooltip, onPhoto && styles.tooltipOnPhoto]} pointerEvents="none">
           <Text style={styles.tooltipText} numberOfLines={1}>
             {label}
           </Text>
@@ -1124,7 +1131,7 @@ const styles = StyleSheet.create({
   },
   body: { padding: spacing.lg, gap: spacing.lg },
   deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: spacing.sm, marginTop: spacing.xl },
-  deleteLinkText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.danger, textDecorationLine: 'underline' },
+  deleteLinkText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.danger },
   sealOnHero: { position: 'absolute', right: spacing.lg, bottom: spacing.lg },
   sealOnSide: { position: 'absolute', right: spacing.md, bottom: spacing.md },
   heroSourceRow: {
@@ -1275,6 +1282,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
   },
+  // Icônes sans fond sur la photo : l'infobulle se rapproche.
+  tooltipOnPhoto: { bottom: 28 },
   statTooltip: {
     position: 'absolute',
     bottom: '100%',
@@ -1360,7 +1369,7 @@ const styles = StyleSheet.create({
   stepStrong: { fontFamily: fonts.semibold, color: colors.accent },
   cookButton: {
     // Place pour la tête du chat qui dépasse au-dessus du bouton (≈ 28 px), plus un peu d'air.
-    marginTop: spacing.lg + 14,
+    marginTop: spacing.lg + 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -1373,7 +1382,7 @@ const styles = StyleSheet.create({
   },
   // Grand écran : le chat dépasse sous la photo (colonne de gauche, plus courte
   // que les stats) : pas besoin de lui réserver autant de place.
-  cookButtonWide: { marginTop: spacing.lg },
+  cookButtonWide: { marginTop: spacing.lg + 8 },
   cookButtonPressed: { transform: [{ translateY: 3 }], boxShadow: `0px 1px 0px ${colors.text}` },
   cookSticker: {
     position: 'absolute',

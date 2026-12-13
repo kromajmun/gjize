@@ -3,7 +3,7 @@ import { colors, fonts, radii, spacing } from '../lib/theme';
 
 const catTrash = require('../assets/images/cat-trash.png');
 
-/** Confirmation de suppression d'une recette, illustrée d'un chat penché sur une poubelle. */
+/** Confirmation de suppression d'une recette, illustrée du chat noir qui fouille la poubelle. */
 export function DeleteRecipeModal({
   visible,
   recipeTitle,
@@ -21,13 +21,16 @@ export function DeleteRecipeModal({
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={pending ? undefined : onCancel}>
+      {/* Fond et carte cliquables (fermer / ne pas fermer) mais sans curseur main :
+          la main est réservée aux deux boutons. */}
+      <Pressable style={[styles.backdrop, noPointer]} onPress={pending ? undefined : onCancel}>
         {/* Pressable vide : un clic dans la carte ne ferme pas la modale. */}
-        <Pressable style={styles.card} onPress={() => {}} accessibilityRole="alert">
+        <Pressable style={[styles.card, noPointer]} onPress={() => {}} accessibilityRole="alert">
           <Image source={catTrash} style={styles.illustration} resizeMode="contain" accessibilityIgnoresInvertColors />
           <Text style={styles.title}>Supprimer cette recette ?</Text>
           <Text style={styles.body}>
-            « {recipeTitle} » partira à la poubelle, avec ses notes perso. On ne pourra pas la récupérer.
+            <Text style={styles.recipeName}>{recipeTitle}</Text> partira à la poubelle, avec toutes ses infos et vos
+            notes perso. Attention, on ne pourra rien récupérer.
           </Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={styles.actions}>
@@ -40,7 +43,7 @@ export function DeleteRecipeModal({
                 pressed && { opacity: 0.7 },
               ]}
             >
-              <Text style={styles.cancelText}>Annuler</Text>
+              <Text style={styles.cancelText}>Garder la recette</Text>
             </Pressable>
             <Pressable
               onPress={onConfirm}
@@ -60,6 +63,8 @@ export function DeleteRecipeModal({
   );
 }
 
+const noPointer = { cursor: 'default' } as object;
+
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
@@ -77,7 +82,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     alignItems: 'center',
   },
-  illustration: { width: 146, height: 160, marginBottom: spacing.xs },
+  illustration: { width: 164, height: Math.round((164 * 640) / 567), marginBottom: spacing.xs },
+  recipeName: { fontFamily: fonts.semibold, fontStyle: 'italic', color: colors.text },
   title: { fontSize: 22, fontFamily: fonts.display, color: colors.text, textAlign: 'center' },
   body: {
     fontFamily: fonts.regular,
