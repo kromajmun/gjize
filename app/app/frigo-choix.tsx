@@ -118,7 +118,7 @@ export default function FridgePickerModal() {
             accessibilityLabel="Fermer"
             style={({ pressed }) => [styles.close, pressed && styles.pressed]}
           >
-            <Text style={styles.closeText}>✕</Text>
+            <CloseIcon color={colors.accent} size={22} />
           </Pressable>
         </View>
 
@@ -234,12 +234,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
     alignSelf: 'flex-start',
   },
-  closeText: { fontSize: 18, color: colors.text, fontFamily: fonts.bold },
   searchWrap: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md },
   content: { paddingHorizontal: spacing.xl, paddingBottom: spacing.lg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

@@ -13,7 +13,7 @@ import {
 import { api, MealSlot, RecipeSummary } from '../lib/api';
 import { relativeDayLabel } from '../lib/dates';
 import { SLOT_LABEL, SLOTS } from '../lib/mealPlans';
-import { PotIcon } from './Icons';
+import { CloseIcon, PotIcon } from './Icons';
 import { colors, radii, spacing, fonts } from '../lib/theme';
 import { exampleFromTitle, SearchBar } from './SearchBar';
 
@@ -76,8 +76,8 @@ export function RecipePickerModal({
               <Text style={styles.eyebrow}>Ajouter au menu</Text>
               <Text style={styles.title}>{date ? relativeDayLabel(date) : ''}</Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={12}>
-              <Text style={styles.close}>✕</Text>
+            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Fermer">
+              <CloseIcon color={colors.accent} size={22} />
             </Pressable>
           </View>
 
@@ -167,7 +167,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   title: { fontSize: 22, fontFamily: fonts.display, color: colors.text, marginTop: 2 },
-  close: { fontFamily: fonts.regular, fontSize: 18, color: colors.textMuted },
   slotRow: { flexDirection: 'row', gap: spacing.sm },
   slotChip: {
     flex: 1,

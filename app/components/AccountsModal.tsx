@@ -112,7 +112,7 @@ export function AccountsModal({
           <View style={styles.header}>
             <Text style={styles.title}>Comptes</Text>
             <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Fermer">
-              <CloseIcon color={colors.textMuted} size={20} />
+              <CloseIcon color={colors.accent} size={22} />
             </Pressable>
           </View>
           <SearchBar

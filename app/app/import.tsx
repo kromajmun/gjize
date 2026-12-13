@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
 import { CatRain } from '../components/CatRain';
 import { DotWaveLoader } from '../components/DotWaveLoader';
-import { ExternalLinkIcon, GlobeIcon, InstagramLogo, YouTubeLogo } from '../components/Icons';
+import { CloseIcon, ExternalLinkIcon, GlobeIcon, InstagramLogo, YouTubeLogo } from '../components/Icons';
 import { colors, focusRing, radii, spacing, fonts, shadows } from '../lib/theme';
 import { useFocus } from '../lib/useFocus';
 
@@ -201,7 +201,7 @@ export default function ImportScreen() {
             accessibilityLabel="Fermer"
             style={[styles.close, mutation.isPending && styles.buttonDisabled]}
           >
-            <Text style={styles.closeText}>✕</Text>
+            <CloseIcon color={colors.accent} size={22} />
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -320,7 +320,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeText: { fontSize: 18, color: colors.text, fontFamily: fonts.bold },
   content: {
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xl,

@@ -17,7 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, Recipe, RecipeSummary } from '../lib/api';
 import { formatDuration, shuffle, totalMinutesOf } from '../lib/recipes';
-import { ClockIcon, HeartIcon, PotIcon } from '../components/Icons';
+import { ClockIcon, CloseIcon, HeartIcon, PotIcon } from '../components/Icons';
 import { colors, fonts, radii, shadows, spacing } from '../lib/theme';
 import { SEASON_LABELS } from '../lib/seasons';
 import { CatRain } from '../components/CatRain';
@@ -185,7 +185,7 @@ export default function InspirationScreen() {
           accessibilityLabel="Fermer"
           style={[styles.close, { top: spacing.md }]}
         >
-          <Text style={styles.closeText}>✕</Text>
+          <CloseIcon color={colors.accent} size={22} />
         </Pressable>
       </View>
 
@@ -374,7 +374,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.92)',
   },
-  closeText: { fontSize: 18, color: colors.text, fontFamily: fonts.bold },
 
   image: { width: '100%', backgroundColor: colors.accentMuted },
   // Feuille crème qui remonte légèrement sur la photo.

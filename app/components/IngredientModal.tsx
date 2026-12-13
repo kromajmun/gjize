@@ -16,6 +16,7 @@ import {
 import { api, groupedMembers, IngredientSummary } from '../lib/api';
 import { getIngredientEmojis } from '../lib/ingredientEmoji';
 import { colors, radii, spacing, fonts, shadows } from '../lib/theme';
+import { CloseIcon } from './Icons';
 import { RecipeCard } from './RecipeRowCard';
 import { SeasonTags } from './SeasonTags';
 
@@ -81,7 +82,7 @@ export function IngredientModal({
               accessibilityLabel="Fermer"
               style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}
             >
-              <Text style={styles.closeText}>✕</Text>
+              <CloseIcon color={colors.accent} size={22} />
             </Pressable>
           </View>
 
@@ -236,13 +237,10 @@ const styles = StyleSheet.create({
   close: {
     width: 36,
     height: 36,
-    borderRadius: radii.sm,
-    backgroundColor: colors.accentMuted,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'flex-start',
   },
-  closeText: { fontFamily: fonts.bold, fontSize: 16, color: colors.accent },
   list: { padding: spacing.lg, gap: spacing.md },
   center: {
     alignItems: 'center',

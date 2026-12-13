@@ -37,6 +37,7 @@ import {
   ClockIcon,
   FilterIcon,
   HeartIcon,
+  CloseIcon,
   HourglassIcon,
   PersonIcon,
   PlusIcon,
@@ -520,8 +521,8 @@ function FilterPanel({
         <Pressable style={[styles.sheet, centered && styles.sheetCentered]} onPress={() => {}}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Filtres</Text>
-            <Pressable onPress={onClose} hitSlop={12}>
-              <Text style={styles.sheetClose}>✕</Text>
+            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Fermer">
+              <CloseIcon color={colors.accent} size={22} />
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.sheetBody}>
@@ -1087,7 +1088,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   sheetTitle: { fontFamily: fonts.display, fontSize: 26, color: colors.accent, letterSpacing: -0.4 },
-  sheetClose: { fontFamily: fonts.bold, fontSize: 18, color: colors.textMuted },
   sheetBody: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.lg },
   sheetHint: {
     fontFamily: fonts.regular,
