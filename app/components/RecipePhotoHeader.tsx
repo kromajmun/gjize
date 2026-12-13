@@ -16,13 +16,15 @@ export function RecipePhotoHeader({
   mealLabel,
   onBack,
   actions,
+  seal,
   children,
 }: {
   uri: string;
   title: string;
   mealLabel: string;
   onBack: () => void;
-  actions: React.ReactNode; // boutons du bandeau (planifier, source, partager, favori)
+  actions: React.ReactNode; // boutons du bandeau (planifier, partager, favori)
+  seal?: React.ReactNode; // sceau « validée », en bas à droite de la photo
   children?: React.ReactNode; // sous le titre (icônes saisons / régime)
 }) {
   const insets = useSafeAreaInsets();
@@ -95,8 +97,10 @@ export function RecipePhotoHeader({
       <View style={styles.bottom}>
         <Text style={styles.eyebrow}>{mealLabel}</Text>
         <Text style={styles.title}>{title}</Text>
-        {children ? <View style={styles.below}>{children}</View> : null}
+        {/* Le sceau est sur la ligne des icônes : on lui laisse la place à droite. */}
+        {children ? <View style={[styles.below, seal ? { paddingRight: 48 } : null]}>{children}</View> : null}
       </View>
+      {seal ? <View style={styles.seal}>{seal}</View> : null}
     </View>
   );
 }
@@ -144,6 +148,7 @@ const styles = StyleSheet.create({
   },
   bottom: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },
   below: { marginTop: spacing.xs },
+  seal: { position: 'absolute', right: spacing.lg, bottom: spacing.xl - 4 },
   eyebrow: {
     alignSelf: 'flex-start',
     fontSize: 11,

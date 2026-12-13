@@ -55,7 +55,7 @@ import {
   WinterIcon,
 } from '../../components/Icons';
 import { DeleteRecipeModal } from '../../components/DeleteRecipeModal';
-import { StatusSelect } from '../../components/StatusSelect';
+import { ValidationSeal } from '../../components/ValidationSeal';
 import { ShareMenu } from '../../components/ShareMenu';
 import { IconButton } from '../../components/IconButton';
 import { SourceAuthorChip } from '../../components/SourceAuthorChip';
@@ -240,14 +240,23 @@ export default function RecipeScreen() {
   const photoHeader = compactStats && Boolean(recipe.thumbnail_url);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
+  // Statut affiché comme un sceau sur la photo : validée ou non (« à tester »,
+  // « planifiée », « non validée » comptent comme non validée). Un toucher bascule.
+  const validated = recipe.status === 'validated';
+  const toggleValidated = () => {
+    const next: RecipeStatus = validated ? 'to_test' : 'validated';
+    statusMutation.mutate(next);
+    setToast(next === 'validated' ? 'Recette validée ✓' : 'Recette remise à tester');
+  };
+  const seal = (
+    <ValidationSeal validated={validated} onToggle={toggleValidated} disabled={statusMutation.isPending} />
+  );
+
   const statusBlock = (
     <View style={styles.topLeft}>
       {!photoHeader && <Text style={styles.eyebrow}>{MEAL_TYPE_LABEL[recipe.meal_type]}</Text>}
-      <StatusSelect
-        value={recipe.status}
-        onChange={(status) => statusMutation.mutate(status)}
-        disabled={statusMutation.isPending}
-      />
+      {/* Sans photo, le sceau prend la place de l'ancien sélecteur. */}
+      {!recipe.thumbnail_url && seal}
     </View>
   );
   // Petits boutons, sur la même ligne que le statut.
@@ -446,6 +455,7 @@ export default function RecipeScreen() {
               mealLabel={MEAL_TYPE_LABEL[recipe.meal_type]}
               onBack={goBack}
               actions={actionsBlock}
+              seal={seal}
             >
               {tagsBlock}
             </RecipePhotoHeader>
@@ -466,14 +476,20 @@ export default function RecipeScreen() {
         )}
         {recipe.thumbnail_url && !wideHeader && !photoHeader && (
           <>
-            <Image source={{ uri: recipe.thumbnail_url }} style={styles.hero} />
+            <View>
+              <Image source={{ uri: recipe.thumbnail_url }} style={styles.hero} />
+              <View style={styles.sealOnHero}>{seal}</View>
+            </View>
             <SourceAuthorChip recipe={recipe} style={styles.heroAuthor} />
           </>
         )}
         {recipe.thumbnail_url && wideHeader && (
           <View style={styles.headerWide}>
             <View style={styles.heroSideColumn}>
-              <Image source={{ uri: recipe.thumbnail_url }} style={styles.heroSideImage} />
+              <View>
+                <Image source={{ uri: recipe.thumbnail_url }} style={styles.heroSideImage} />
+                <View style={styles.sealOnSide}>{seal}</View>
+              </View>
               <SourceAuthorChip recipe={recipe} />
             </View>
             <View style={styles.headerWideInfo}>
@@ -498,10 +514,12 @@ export default function RecipeScreen() {
           )}
           {!(recipe.thumbnail_url && wideHeader) && (
             <>
-              <View style={styles.topRow}>
-                {statusBlock}
-                {!photoHeader && actionsBlock}
-              </View>
+              {!photoHeader && (
+                <View style={styles.topRow}>
+                  {statusBlock}
+                  {actionsBlock}
+                </View>
+              )}
               {!photoHeader && <Text style={styles.title}>{recipe.title}</Text>}
             </>
           )}
@@ -659,6 +677,9 @@ export default function RecipeScreen() {
  * Icône de classement cliquable. Libellé en infobulle au survol (web) ou à
  * l'appui long (mobile) ; les tags actifs sont aussi listés sous les icônes.
  */
+// Infobulle d'icône ouverte au toucher (une seule à la fois).
+let closeOpenTagTip: (() => void) | null = null;
+
 function TagIcon({
   Icon,
   label,
@@ -674,14 +695,37 @@ function TagIcon({
 }) {
   const [showTip, setShowTip] = useState(false);
   const readOnly = !onPress;
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hovered = useRef(false); // souris dessus : le survol affiche déjà l'infobulle
+  useEffect(() => () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, []);
+  // En lecture (pas d'édition) : un toucher affiche le nom quelques secondes,
+  // pour le mobile où il n'y a pas de survol.
+  const showTipBriefly = () => {
+    if (hovered.current) return;
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    // Une seule infobulle à la fois : toucher une autre icône ferme la précédente.
+    closeOpenTagTip?.();
+    const hide = () => setShowTip(false);
+    closeOpenTagTip = hide;
+    setShowTip(true);
+    hideTimer.current = setTimeout(hide, 1200);
+  };
   return (
     <View style={[styles.tagIconWrap, showTip && { zIndex: 10 }]}>
       <Pressable
-        onPress={onPress}
-        onHoverIn={() => setShowTip(true)}
-        onHoverOut={() => setShowTip(false)}
+        onPress={onPress ?? showTipBriefly}
+        onHoverIn={() => {
+          hovered.current = true;
+          setShowTip(true);
+        }}
+        onHoverOut={() => {
+          hovered.current = false;
+          setShowTip(false);
+        }}
         onLongPress={() => setShowTip(true)}
-        onPressOut={() => Platform.OS !== 'web' && setShowTip(false)}
+        onPressOut={() => Platform.OS !== 'web' && !readOnly && setShowTip(false)}
         accessibilityRole={readOnly ? 'text' : 'button'}
         accessibilityLabel={label}
         accessibilityState={{ selected: active }}
@@ -1081,6 +1125,8 @@ const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.lg },
   deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: spacing.sm, marginTop: spacing.xl },
   deleteLinkText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.danger, textDecorationLine: 'underline' },
+  sealOnHero: { position: 'absolute', right: spacing.lg, bottom: spacing.lg },
+  sealOnSide: { position: 'absolute', right: spacing.md, bottom: spacing.md },
   heroSourceRow: {
     flexDirection: 'row',
     alignItems: 'center',
