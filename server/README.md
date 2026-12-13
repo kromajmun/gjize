@@ -10,6 +10,16 @@ brew install ffmpeg   # nécessaire pour le découpage audio et yt-dlp
 
 (`yt-dlp` est bundlé avec `youtube-dl-exec` — pas besoin de l'installer séparément.)
 
+`yt-dlp` tourne avec le `python3` du PATH et exige **Python 3.11+**. Le Python
+de macOS (3.9) le fait planter (« unsupported version of Python ») et tous les
+imports vidéo échouent. Installer un Python récent et le mettre avant
+`/usr/bin` dans le PATH :
+
+```bash
+brew install python@3.12
+echo 'export PATH="/opt/homebrew/opt/python@3.12/libexec/bin:$PATH"' >> ~/.zprofile
+```
+
 ## Démarrage
 
 ```bash
