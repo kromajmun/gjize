@@ -17,6 +17,7 @@ import { ShoppingAisle, ShoppingItem, ShoppingList, ShoppingMeal } from '../lib/
 import { fromISODate, MONTHS, startOfWeek, today, toISODate, WEEKDAYS_SHORT, weekdayIndex } from '../lib/dates';
 import { SLOT_LABEL } from '../lib/mealPlans';
 import {
+  leclercSearchUrl,
   shoppingListText,
   useAddExtra,
   useDeleteExtra,
@@ -25,7 +26,8 @@ import {
   useToggleItem,
   useUpdateMeal,
 } from '../lib/shopping';
-import { CheckIcon, ChevronDownIcon, CloseIcon } from '../components/Icons';
+import * as Linking from 'expo-linking';
+import { CartIcon, CheckIcon, ChevronDownIcon, CloseIcon } from '../components/Icons';
 import { PortionsStepper } from '../components/PortionsStepper';
 import { TextShareMenu } from '../components/ShareMenu';
 import { colors, focusRing, fonts, radii, shadows, spacing } from '../lib/theme';
@@ -356,6 +358,7 @@ function ItemRow({ item, onToggle }: { item: ShoppingItem; onToggle: () => void 
             <Text style={[styles.itemQty, item.checked && styles.itemDone]}>{item.quantity}</Text>
           ) : null}
         </Pressable>
+        <DriveButton name={item.name} dimmed={item.checked} />
         <Pressable
           onPress={() => setOpen((o) => !o)}
           hitSlop={8}
@@ -420,6 +423,7 @@ function ExtrasCard({
             <Checkbox checked={e.checked} />
             <Text style={[styles.itemName, e.checked && styles.itemDone]}>{e.label}</Text>
           </Pressable>
+          <DriveButton name={e.label} dimmed={e.checked} />
           <Pressable
             onPress={() => !e.id.startsWith('tmp-') && onDelete(e.id)}
             hitSlop={8}
@@ -451,6 +455,26 @@ function ExtrasCard({
         ) : null}
       </View>
     </View>
+  );
+}
+
+/** Ouvre la recherche de l'article sur le Drive Leclerc (nouvel onglet sur le web). */
+function DriveButton({ name, dimmed }: { name: string; dimmed: boolean }) {
+  const open = () => {
+    const url = leclercSearchUrl(name);
+    if (Platform.OS === 'web') window.open(url, '_blank', 'noopener');
+    else Linking.openURL(url).catch(() => {});
+  };
+  return (
+    <Pressable
+      onPress={open}
+      hitSlop={6}
+      accessibilityRole="link"
+      accessibilityLabel={`Chercher ${name} sur le Drive Leclerc`}
+      style={({ pressed }) => [styles.driveBtn, dimmed && { opacity: 0.35 }, pressed && { opacity: 0.6 }]}
+    >
+      <CartIcon color={colors.accent} size={17} />
+    </Pressable>
   );
 }
 
@@ -564,6 +588,15 @@ const styles = StyleSheet.create({
   itemName: { flex: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.text },
   itemQty: { fontFamily: fonts.semibold, fontSize: 14, color: colors.accent, textAlign: 'right', flexShrink: 0, maxWidth: '45%' },
   itemDone: { color: colors.textMuted, textDecorationLine: 'line-through', opacity: 0.7 },
+  driveBtn: {
+    width: 32,
+    height: 32,
+    marginLeft: spacing.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.accentMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sourcesBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: spacing.sm, paddingVertical: spacing.sm, minWidth: 28, justifyContent: 'flex-end' },
   sourcesCount: { fontFamily: fonts.semibold, fontSize: 11, color: colors.textMuted },
   sources: { paddingLeft: 34, paddingBottom: spacing.sm, gap: 2 },

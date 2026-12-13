@@ -60,7 +60,7 @@ const RULES = [
     match: [
       /^(ail|echalotes?|oignons?|poireaux?|carottes?|courgettes?|concombres?|celeri|brocolis?|chou|epinards?)( |$|-)/,
       /^(tomates?|poivrons?|champignons?|pommes? de terre|potirons?|courges?|avocats?|aubergines?)( |$)/,
-      /^(citrons?|bananes?|mangues?|melons?|pasteques?|fraises?|prunes?|rhubarbe|pommes?|poires?)( |$)/,
+      /^(citrons?|bananes?|mangues?|melons?|pasteques?|fraises?|prunes?|rhubarbe|pommes?|poires?|kiwis?|oranges?|framboises?|myrtilles?)( |$)/,
       /^(basilic|persil|menthe|aneth|ciboulette|coriandre|romarin|thym)( fraiche?)?$/,
       /^gingembre( frais)?$/,
       /^petits? pois$/,
@@ -120,7 +120,7 @@ const RULES = [
       /^poudre de betterave/,
     ],
   },
-  { aisle: 'boissons', match: [/^(vin|rhum|biere|the|cafe|jus)( |$)/] },
+  { aisle: 'boissons', match: [/^(vin|rhum|biere|the|cafe|jus|matcha)( |$)/] },
 ];
 
 const AISLE_BY_KEY = new Map(AISLES.map((a) => [a.key, a]));

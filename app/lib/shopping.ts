@@ -148,3 +148,19 @@ export function shoppingHref(weekStart: Date) {
   const from = now >= weekStart && now <= end ? now : weekStart;
   return { pathname: '/courses' as const, params: { week: toISODate(weekStart), from: toISODate(from) } };
 }
+
+/**
+ * Drive Leclerc où l'on fait les courses (Saint-Herblain Atlantis). Leclerc
+ * n'a pas d'API pour remplir un panier : chaque article ouvre simplement la
+ * recherche du Drive sur ce produit. Surchargeable par EXPO_PUBLIC_LECLERC_DRIVE_URL
+ * (adresse du magasin, sans « /recherche.aspx »).
+ */
+const LECLERC_DRIVE_URL = (
+  process.env.EXPO_PUBLIC_LECLERC_DRIVE_URL ??
+  'https://fd8-courses.leclercdrive.fr/magasin-224401-001040-Saint-Herblain---Atlantis'
+).replace(/\/$/, '');
+
+/** Recherche d'un article sur le Drive Leclerc (« Chou blanc » → ?TexteRecherche=chou%20blanc). */
+export function leclercSearchUrl(name: string): string {
+  return `${LECLERC_DRIVE_URL}/recherche.aspx?TexteRecherche=${encodeURIComponent(name.trim().toLowerCase())}`;
+}

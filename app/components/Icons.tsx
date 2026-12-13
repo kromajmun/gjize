@@ -245,6 +245,17 @@ export function LinkIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
   );
 }
 
+/** Caddie : « chercher au Drive ». */
+export function CartIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M3 4h2.2l2.3 10.4a1.5 1.5 0 0 0 1.5 1.1h8.3a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.3" />
+      <Circle cx="9.5" cy="19.5" r="1.3" />
+      <Circle cx="17" cy="19.5" r="1.3" />
+    </Svg>
+  );
+}
+
 /** Deux feuilles superposées : « copier ». */
 export function CopyIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
   return (
