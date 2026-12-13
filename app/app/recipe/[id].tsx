@@ -56,6 +56,7 @@ import { DeleteRecipeModal } from '../../components/DeleteRecipeModal';
 import { StatusSelect } from '../../components/StatusSelect';
 import { ShareMenu } from '../../components/ShareMenu';
 import { IconButton } from '../../components/IconButton';
+import { SourceAuthorChip } from '../../components/SourceAuthorChip';
 import { NOTES_ALONE_TITLE_OFFSET, RecipeComments } from '../../components/RecipeComments';
 import { NutritionCard } from '../../components/NutritionCard';
 import {
@@ -398,11 +399,17 @@ export default function RecipeScreen() {
       />
       <ScrollView contentContainerStyle={styles.content}>
         {recipe.thumbnail_url && !wideHeader && (
-          <Image source={{ uri: recipe.thumbnail_url }} style={styles.hero} />
+          <>
+            <Image source={{ uri: recipe.thumbnail_url }} style={styles.hero} />
+            <SourceAuthorChip recipe={recipe} style={styles.heroAuthor} />
+          </>
         )}
         {recipe.thumbnail_url && wideHeader && (
           <View style={styles.headerWide}>
-            <Image source={{ uri: recipe.thumbnail_url }} style={styles.heroSide} />
+            <View style={styles.heroSideColumn}>
+              <Image source={{ uri: recipe.thumbnail_url }} style={styles.heroSideImage} />
+              <SourceAuthorChip recipe={recipe} />
+            </View>
             <View style={styles.headerWideInfo}>
               <View style={styles.topRow}>
                 {statusBlock}
@@ -972,6 +979,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 32,
   },
   body: { padding: spacing.lg, gap: spacing.lg },
+  heroAuthor: { marginTop: spacing.sm, marginLeft: spacing.lg },
   // zIndex : le menu du statut doit passer au-dessus du contenu en dessous.
   headerWide: {
     flexDirection: 'row',
@@ -981,8 +989,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     zIndex: 5,
   },
-  heroSide: {
-    width: '40%',
+  // Photo + lien vers l'auteur juste en dessous.
+  heroSideColumn: { width: '40%', gap: spacing.sm },
+  heroSideImage: {
+    width: '100%',
     aspectRatio: 4 / 5,
     borderRadius: 28,
     backgroundColor: colors.accentMuted,

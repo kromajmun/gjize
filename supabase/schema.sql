@@ -327,3 +327,12 @@ alter table shopping_items enable row level security;
 drop policy if exists "users see own shopping_items" on shopping_items;
 create policy "users see own shopping_items" on shopping_items
   for all using (user_id is null or auth.uid() = user_id);
+
+-- ----------------------------------------------------------------------------
+-- V2.7 — Auteur de la source (compte Instagram, chaîne YouTube), affiché en
+-- petit lien sous la photo de la recette. Renseigné à l'import depuis les
+-- métadonnées yt-dlp ; les recettes existantes : scripts/backfill-source-authors.js.
+-- ----------------------------------------------------------------------------
+
+alter table recipes add column if not exists source_author text check (source_author is null or char_length(source_author) between 1 and 100);
+alter table recipes add column if not exists source_author_url text;

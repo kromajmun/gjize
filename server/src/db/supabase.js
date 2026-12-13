@@ -155,25 +155,36 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
   const supabase = getSupabase();
   if (!supabase) return null;
 
-  const { data, error } = await supabase
-    .from('recipes')
-    .insert({
-      user_id: userId ?? null,
-      source_url: sourceUrl,
-      source_platform: sourcePlatform,
-      title: recipe.title,
-      meal_type: recipe.meal_type ?? 'plat',
-      ...sanitizeTags(recipe),
-      servings: Number.isInteger(recipe.servings) && recipe.servings > 0 && recipe.servings <= 100 ? recipe.servings : null,
-      ...sanitizeTimes(recipe),
-      ingredients: recipe.ingredients,
-      steps: recipe.steps,
-      thumbnail_url: recipe.thumbnailUrl ?? null,
-      raw_transcript: transcript,
-      // status omis volontairement → la DB applique le défaut 'to_test'.
-    })
-    .select()
-    .single();
+  const row = {
+    user_id: userId ?? null,
+    source_url: sourceUrl,
+    source_platform: sourcePlatform,
+    title: recipe.title,
+    meal_type: recipe.meal_type ?? 'plat',
+    ...sanitizeTags(recipe),
+    servings: Number.isInteger(recipe.servings) && recipe.servings > 0 && recipe.servings <= 100 ? recipe.servings : null,
+    ...sanitizeTimes(recipe),
+    ingredients: recipe.ingredients,
+    steps: recipe.steps,
+    thumbnail_url: recipe.thumbnailUrl ?? null,
+    raw_transcript: transcript,
+    // status omis volontairement → la DB applique le défaut 'to_test'.
+  };
+  const author = recipe.sourceAuthor;
+  if (author?.name) {
+    row.source_author = String(author.name).slice(0, 100);
+    row.source_author_url = author.url ?? null;
+  }
+
+  let { data, error } = await supabase.from('recipes').insert(row).select().single();
+  // Colonnes auteur pas encore créées (SQL V2.7 non exécuté) : on enregistre
+  // la recette sans elles plutôt que de perdre l'import.
+  if (error && 'source_author' in row && /source_author/.test(error.message)) {
+    console.warn('[saveRecipe] colonnes source_author absentes — exécuter le SQL V2.7 de schema.sql');
+    delete row.source_author;
+    delete row.source_author_url;
+    ({ data, error } = await supabase.from('recipes').insert(row).select().single());
+  }
 
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
 

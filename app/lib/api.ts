@@ -125,6 +125,9 @@ export type RecipeIngredientLink = {
 };
 
 export type Recipe = RecipeSummary & {
+  // Compte Instagram / chaîne YouTube de la vidéo source (null : inconnu).
+  source_author?: string | null;
+  source_author_url?: string | null;
   ingredients: Ingredient[];
   steps: string[];
   raw_transcript: string | null;

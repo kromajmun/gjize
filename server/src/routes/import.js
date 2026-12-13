@@ -121,7 +121,7 @@ importRouter.post('/import-recipe', async (req, res) => {
         userId,
         sourceUrl: url,
         sourcePlatform: platform,
-        recipe: { ...recipe, thumbnailUrl: stableThumbnailUrl },
+        recipe: { ...recipe, thumbnailUrl: stableThumbnailUrl, sourceAuthor: metadata.author ?? null },
         transcript,
       });
       if (saved) console.log(`[import] sauvegardé en DB : ${saved.id}`);

@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, rm, stat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import youtubeDlExec from 'youtube-dl-exec';
+import { authorFromInfo } from '../lib/sourceAuthor.js';
 import { getCookiesPath, invalidateCookiesCache, persistRefreshedCookies } from '../db/supabase.js';
 
 const execAsync = promisify(exec);
@@ -406,6 +407,7 @@ export async function downloadAudio(url) {
       info.thumbnail,
     ].filter(Boolean),
     durationSeconds: info.duration,
+    author: authorFromInfo(platform, info),
   };
 
   // Sans audio, la description (légende Instagram) est la seule source
