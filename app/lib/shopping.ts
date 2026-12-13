@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ShoppingList } from './api';
+import { api, ShoppingItem, ShoppingList } from './api';
 import { addDays, today, toISODate } from './dates';
 
 /**
@@ -64,8 +64,16 @@ export function useToggleExtra(week: string, from: string) {
   return useOptimistic(
     week,
     from,
-    (v: { id: string; checked: boolean }) => api.updateShoppingExtra(v.id, v.checked),
-    (list, v) => ({ ...list, extras: list.extras.map((e) => (e.id === v.id ? { ...e, checked: v.checked } : e)) }),
+    (v: { id: string; checked: boolean }) => api.updateShoppingExtra(v.id, { checked: v.checked }),
+    (list, v) => ({
+      ...list,
+      extras: list.extras.map((e) => (e.id === v.id ? { ...e, checked: v.checked } : e)),
+      // Un ajout manuel rangé dans un rayon y apparaît comme un article.
+      aisles: list.aisles.map((a) => ({
+        ...a,
+        items: a.items.map((i) => (i.extra_id === v.id ? { ...i, checked: v.checked } : i)),
+      })),
+    }),
   );
 }
 
@@ -74,7 +82,13 @@ export function useDeleteExtra(week: string, from: string) {
     week,
     from,
     (id: string) => api.deleteShoppingExtra(id),
-    (list, id) => ({ ...list, extras: list.extras.filter((e) => e.id !== id) }),
+    (list, id) => ({
+      ...list,
+      extras: list.extras.filter((e) => e.id !== id),
+      aisles: list.aisles
+        .map((a) => ({ ...a, items: a.items.filter((i) => i.extra_id !== id) }))
+        .filter((a) => a.items.length > 0),
+    }),
   );
 }
 
@@ -83,12 +97,63 @@ export function useAddExtra(week: string, from: string) {
     week,
     from,
     (label: string) => api.addShoppingExtra({ week, label }),
-    (list, label) => ({
-      ...list,
-      extras: [...list.extras, { id: `tmp-${Date.now()}`, label, checked: false }],
-    }),
+    // L'article arrive dans « Autres » (comme côté serveur).
+    (list, label) =>
+      putInAisle(list, 'autres', {
+        key: `x:tmp-${Date.now()}`,
+        name: label,
+        quantity: null,
+        sources: [],
+        checked: false,
+        extra_id: null,
+      }),
     { refetch: true },
   );
+}
+
+/**
+ * Ranger un article dans un autre rayon. Ingrédient des recettes : pour toutes
+ * les semaines ; ajout manuel : pour cette liste.
+ */
+export type MoveTarget = { key: string; extraId: string | null; to: string };
+
+export function useMoveItem(week: string, from: string) {
+  return useOptimistic(
+    week,
+    from,
+    (v: MoveTarget) =>
+      v.extraId ? api.updateShoppingExtra(v.extraId, { aisle: v.to }) : api.setShoppingAisle(v.key, v.to),
+    (list, v) => moveInList(list, v),
+    { refetch: true },
+  );
+}
+
+function moveInList(list: ShoppingList, v: MoveTarget): ShoppingList {
+  let item: ShoppingItem | undefined;
+  for (const a of list.aisles) item ??= a.items.find((i) => i.key === v.key);
+  if (!item) return list;
+  const without = {
+    ...list,
+    aisles: list.aisles
+      .map((a) => ({ ...a, items: a.items.filter((i) => i.key !== v.key) }))
+      .filter((a) => a.items.length > 0),
+  };
+  return putInAisle(without, v.to, item);
+}
+
+/** Ajoute un article dans un rayon (créé à sa place dans l'ordre du magasin s'il manque). */
+function putInAisle(list: ShoppingList, key: string, item: ShoppingItem): ShoppingList {
+  const opt = list.aisle_options.find((o) => o.key === key);
+  if (!opt) return list;
+  const byName = (x: ShoppingItem, y: ShoppingItem) => x.name.localeCompare(y.name, 'fr');
+  const order = list.aisle_options.map((o) => o.key);
+  const exists = list.aisles.some((a) => a.key === key);
+  const aisles = exists
+    ? list.aisles.map((a) => (a.key === key ? { ...a, items: [...a.items, item].sort(byName) } : a))
+    : [...list.aisles, { ...opt, pantry: key === 'placard', items: [item] }].sort(
+        (x, y) => order.indexOf(x.key) - order.indexOf(y.key),
+      );
+  return { ...list, aisles };
 }
 
 /** Retirer / remettre un repas, ou changer ses portions : la liste est recalculée. */

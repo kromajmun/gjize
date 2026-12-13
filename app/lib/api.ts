@@ -229,7 +229,11 @@ export type ShoppingItem = {
   quantity: string | null; // « 700 g + 2 c. à s. », null si aucune quantité
   sources: { meal_plan_id: string; recipe_id: string; title: string; date: string; slot: MealSlot; quantity: string | null }[];
   checked: boolean;
+  // Article ajouté à la main et rangé dans ce rayon (sinon null : ingrédient des recettes).
+  extra_id: string | null;
 };
+
+export type AisleOption = { key: string; label: string; emoji: string };
 
 export type ShoppingAisle = {
   key: string;
@@ -248,6 +252,8 @@ export type ShoppingList = {
   meals: ShoppingMeal[];
   aisles: ShoppingAisle[];
   extras: ShoppingExtra[];
+  // Rayons proposés pour « Ranger dans… », dans l'ordre du magasin.
+  aisle_options: AisleOption[];
 };
 
 export type ImportResponse = {
@@ -354,11 +360,16 @@ export const api = {
       body: JSON.stringify(params),
     }).then((r) => r.extra),
 
-  updateShoppingExtra: (id: string, checked: boolean) =>
+  /** `aisle` : clé de rayon (null = rayon par défaut, « Autres »). */
+  updateShoppingExtra: (id: string, patch: { checked?: boolean; aisle?: string | null }) =>
     request<{ extra: ShoppingExtra }>(`/shopping-list/extras/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ checked }),
+      body: JSON.stringify(patch),
     }).then((r) => r.extra),
+
+  /** Range un ingrédient dans un rayon pour toutes les semaines (null = rayon automatique). */
+  setShoppingAisle: (key: string, aisle: string | null) =>
+    request<{ ok: true }>('/shopping-list/aisle', { method: 'PATCH', body: JSON.stringify({ key, aisle }) }),
 
   deleteShoppingExtra: (id: string) =>
     request<{ ok: true }>(`/shopping-list/extras/${id}`, { method: 'DELETE' }),

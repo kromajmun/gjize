@@ -13,7 +13,7 @@
 // Portions : si le repas planifié a ses propres portions et que la recette
 // indique les siennes, les quantités sont mises à l'échelle.
 
-import { AISLES, aisleOf } from '../catalog/aisles.js';
+import { AISLES, aisleOf, validAisle } from '../catalog/aisles.js';
 import { normalizeName } from '../catalog/ingredientGroups.js';
 
 /** Famille d'unités : unité affichée + facteur vers cette unité. */
@@ -97,7 +97,8 @@ export function buildShoppingList({ plans, state }) {
 
     for (const line of plan.recipes.recipe_ingredients ?? []) {
       const canonical = line.ingredients?.canonical_name ?? line.raw_name;
-      const aisle = aisleOf(canonical);
+      // Rayon choisi à la main (ingredients.aisle), sinon déduit des règles.
+      const aisle = validAisle(line.ingredients?.aisle) ?? aisleOf(canonical);
       if (!aisle) continue;
 
       const key = line.ingredient_id ?? `n:${normalizeName(canonical)}`;
@@ -128,6 +129,23 @@ export function buildShoppingList({ plans, state }) {
     }
   }
 
+  // Articles ajoutés à la main : dans leur rayon, « Autres » par défaut.
+  const extrasRows = state
+    .filter((s) => !s.item_key)
+    .sort((x, y) => x.created_at.localeCompare(y.created_at));
+  for (const e of extrasRows) {
+    const aisle = validAisle(e.aisle) ?? 'autres';
+    items.set(`x:${e.id}`, {
+      key: `x:${e.id}`,
+      name: e.label,
+      aisle,
+      totals: new Map(),
+      sources: [],
+      extraId: e.id,
+      extraChecked: e.checked,
+    });
+  }
+
   const collator = new Intl.Collator('fr', { sensitivity: 'base' });
   const aisles = AISLES.map((a) => ({
     ...a,
@@ -135,19 +153,22 @@ export function buildShoppingList({ plans, state }) {
     items: [...items.values()]
       .filter((i) => i.aisle === a.key)
       .sort((x, y) => collator.compare(x.name, y.name))
-      .map(({ key, name, totals, sources }) => ({
+      .map(({ key, name, totals, sources, extraId, extraChecked }) => ({
         key,
         name,
         quantity: formatTotals(totals),
         sources,
-        checked: saved.has(key) ? saved.get(key) : Boolean(a.pantry),
+        checked: extraId ? extraChecked : saved.has(key) ? saved.get(key) : Boolean(a.pantry),
+        extra_id: extraId ?? null,
       })),
   })).filter((a) => a.items.length > 0);
 
-  const extras = state
-    .filter((s) => !s.item_key)
-    .sort((x, y) => x.created_at.localeCompare(y.created_at))
-    .map(({ id, label, checked: c }) => ({ id, label, checked: c }));
+  // Plus d'« En plus » : tout ajout est rangé dans un rayon. Champ gardé vide
+  // pour les anciennes versions de l'app.
+  const extras = [];
 
-  return { aisles, extras };
+  // Rayons où l'on peut glisser un article (dans l'ordre du magasin).
+  const aisle_options = AISLES.map(({ key, label, emoji }) => ({ key, label, emoji }));
+
+  return { aisles, extras, aisle_options };
 }

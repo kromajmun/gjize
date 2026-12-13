@@ -28,6 +28,7 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Valeurs nutritionnelles estimées (kcal, protéines / portion, Nutri-Score 2023) — table CIQUAL 2025 | ✅ V2.4 — `recipes.nutrition_facts`, `ingredients.ciqual_code` |
 | Mode cuisine (une étape à la fois, écran allumé via expo-keep-awake, minuteurs d'un tap, ingrédients de l'étape, lecture à voix haute via expo-speech) | ✅ V2.5 — route `cuisine/[id]` |
 | Liste de courses depuis le planning (rayons par règles, quantités fusionnées, portions par repas, cases cochées) | ✅ V2.6 — route `courses`, table `shopping_items` |
+| Liste de courses : glisser un article vers un autre rayon (mémorisé pour l'ingrédient), rayons repliés une fois cochés, ajouts dans « Autres », lien Drive Leclerc | ✅ V2.7 — colonnes `ingredients.aisle`, `shopping_items.aisle` |
 | Test sur Instagram | ⏳ |
 
 ---

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { config } from '../config.js';
 import { DIETS, SEASONS, profileFromGrade, sanitizeTags } from '../pipeline/tags.js';
 import { sanitizeTimes } from '../pipeline/times.js';
+import { validAisle } from '../catalog/aisles.js';
 import {
   GROUP_ID_PREFIX,
   groupByKey,
@@ -914,7 +915,7 @@ async function syncPlannedStatus(recipeId) {
 const SHOPPING_PLAN_SELECT = `id, recipe_id, planned_date, slot, servings, shopping_excluded,
   recipes ( id, title, thumbnail_url, servings,
     recipe_ingredients ( ingredient_id, raw_name, quantity, unit, position,
-      ingredients ( canonical_name, display_name ) ) )`;
+      ingredients ( canonical_name, display_name, aisle ) ) )`;
 
 /** Repas planifiés d'une période, avec les lignes d'ingrédients de chaque recette. */
 export async function listShoppingPlans({ from, to }) {
@@ -937,7 +938,7 @@ export async function listShoppingPlans({ from, to }) {
   return data ?? [];
 }
 
-const SHOPPING_ITEM_SELECT = 'id, week_start, item_key, label, checked, created_at';
+const SHOPPING_ITEM_SELECT = 'id, week_start, item_key, label, checked, aisle, created_at';
 
 function assertWeek(weekStart) {
   if (!DATE_RE.test(weekStart ?? '')) throw new Error('week attendu au format YYYY-MM-DD.');
@@ -984,7 +985,8 @@ export async function addShoppingExtra({ weekStart, label }) {
 
   const { data, error } = await supabase
     .from('shopping_items')
-    .insert({ week_start: weekStart, label: text })
+    // Un article ajouté à la main arrive dans « Autres » ; on le glisse ensuite où on veut.
+    .insert({ week_start: weekStart, label: text, aisle: 'autres' })
     .select(SHOPPING_ITEM_SELECT)
     .single();
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
@@ -992,19 +994,52 @@ export async function addShoppingExtra({ weekStart, label }) {
 }
 
 /** Coche ou décoche un article ajouté à la main. */
-export async function updateShoppingExtra(id, { checked }) {
+export async function updateShoppingExtra(id, patch = {}) {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Supabase non configuré.');
 
+  // Seules les clés présentes changent : `checked`, et/ou `aisle` (clé de
+  // rayon ; null = rayon par défaut, « Autres »).
+  const update = {};
+  if ('checked' in patch) update.checked = Boolean(patch.checked);
+  if ('aisle' in patch) update.aisle = patch.aisle == null ? null : requireAisle(patch.aisle);
+  if (!Object.keys(update).length) throw new Error('Rien à modifier (checked, aisle).');
+
   const { data, error } = await supabase
     .from('shopping_items')
-    .update({ checked: Boolean(checked) })
+    .update(update)
     .eq('id', id)
     .is('item_key', null)
     .select(SHOPPING_ITEM_SELECT)
     .maybeSingle();
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
   if (!data) throw new Error('Article introuvable.');
+  return data;
+}
+
+function requireAisle(key) {
+  const aisle = validAisle(key);
+  if (!aisle) throw new Error(`Rayon inconnu : ${key}`);
+  return aisle;
+}
+
+/**
+ * Range un ingrédient du catalogue dans un rayon choisi à la main, pour
+ * toutes les semaines. `aisle` null = revenir au rayon déduit des règles.
+ */
+export async function setIngredientAisle(ingredientId, aisle) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase non configuré.');
+  const value = aisle == null ? null : requireAisle(aisle);
+
+  const { data, error } = await supabase
+    .from('ingredients')
+    .update({ aisle: value })
+    .eq('id', ingredientId)
+    .select('id, aisle')
+    .maybeSingle();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  if (!data) throw new Error('Ingrédient introuvable.');
   return data;
 }
 

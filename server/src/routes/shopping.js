@@ -4,6 +4,7 @@ import {
   deleteShoppingExtra,
   listShoppingItems,
   listShoppingPlans,
+  setIngredientAisle,
   setShoppingCheck,
   updateShoppingExtra,
 } from '../db/supabase.js';
@@ -12,6 +13,7 @@ import { buildShoppingList, scaleOf } from '../shopping/buildList.js';
 export const shoppingRouter = Router();
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** YYYY-MM-DD + n jours, sans fuseau horaire (dates calendaires). */
 function addDaysISO(iso, n) {
@@ -32,7 +34,7 @@ shoppingRouter.get('/shopping-list', async (req, res) => {
     const from = DATE_RE.test(fromParam) && fromParam > week && fromParam <= to ? fromParam : week;
 
     const [plans, state] = await Promise.all([listShoppingPlans({ from, to }), listShoppingItems(week)]);
-    const { aisles, extras } = buildShoppingList({ plans, state });
+    const { aisles, extras, aisle_options } = buildShoppingList({ plans, state });
 
     const meals = plans
       .filter((p) => p.recipes)
@@ -49,7 +51,7 @@ shoppingRouter.get('/shopping-list', async (req, res) => {
         excluded: p.shopping_excluded,
       }));
 
-    res.json({ week, from, to, meals, aisles, extras });
+    res.json({ week, from, to, meals, aisles, extras, aisle_options });
   } catch (err) {
     console.error('[shopping] list :', err);
     res.status(400).json({ error: err.message });
@@ -68,6 +70,21 @@ shoppingRouter.patch('/shopping-list/checks', async (req, res) => {
   }
 });
 
+// PATCH /shopping-list/aisle { key, aisle }
+// Range un ingrédient du catalogue (key = ingredient_id) dans un autre rayon,
+// pour toutes les semaines. aisle null = revenir au rayon automatique.
+shoppingRouter.patch('/shopping-list/aisle', async (req, res) => {
+  try {
+    const { key, aisle } = req.body ?? {};
+    if (!UUID_RE.test(String(key ?? ''))) throw new Error('key attendu : identifiant d’ingrédient.');
+    await setIngredientAisle(key, aisle ?? null);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[shopping] aisle :', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // POST /shopping-list/extras { week, label }
 shoppingRouter.post('/shopping-list/extras', async (req, res) => {
   try {
@@ -80,11 +97,11 @@ shoppingRouter.post('/shopping-list/extras', async (req, res) => {
   }
 });
 
-// PATCH /shopping-list/extras/:id { checked }
+// PATCH /shopping-list/extras/:id { checked?, aisle? }
 shoppingRouter.patch('/shopping-list/extras/:id', async (req, res) => {
   try {
     const extra = await updateShoppingExtra(req.params.id, req.body ?? {});
-    res.json({ extra: { id: extra.id, label: extra.label, checked: extra.checked } });
+    res.json({ extra: { id: extra.id, label: extra.label, checked: extra.checked, aisle: extra.aisle } });
   } catch (err) {
     console.error('[shopping] extra update :', err);
     res.status(400).json({ error: err.message });

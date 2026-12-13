@@ -244,6 +244,20 @@ export function LinkIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
   );
 }
 
+/** Poignée ⠿ : « attraper pour déplacer ». */
+export function GripIcon({ size = 14, color }: IconProps) {
+  return (
+    <Svg {...base(size)} fill={color}>
+      {[6, 12, 18].map((y) => (
+        <G key={y}>
+          <Circle cx="9" cy={y} r="1.7" />
+          <Circle cx="15" cy={y} r="1.7" />
+        </G>
+      ))}
+    </Svg>
+  );
+}
+
 /** Caddie : « chercher au Drive ». */
 export function CartIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
   return (

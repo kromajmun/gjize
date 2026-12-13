@@ -357,3 +357,14 @@ alter table source_accounts enable row level security;
 drop policy if exists "source_accounts readable by all" on source_accounts;
 create policy "source_accounts readable by all" on source_accounts
   for select using (true);
+
+-- ----------------------------------------------------------------------------
+-- V2.7 — Liste de courses : rayon choisi à la main.
+--   ingredients.aisle    : rayon imposé pour cet ingrédient (clé de
+--                          server/src/catalog/aisles.js), toutes semaines
+--                          confondues. NULL = rayon déduit des règles.
+--   shopping_items.aisle : rayon d'un article ajouté à la main. NULL = « En plus ».
+-- ----------------------------------------------------------------------------
+
+alter table ingredients add column if not exists aisle text;
+alter table shopping_items add column if not exists aisle text;

@@ -19,9 +19,11 @@ export const AISLES = [
   { key: 'epicerie-salee', label: 'Épicerie salée', emoji: '🥫' },
   { key: 'epicerie-sucree', label: 'Épicerie sucrée', emoji: '🍫' },
   { key: 'monde', label: 'Saveurs du monde', emoji: '🥢' },
+  { key: 'surgeles', label: 'Surgelés', emoji: '🧊' },
   { key: 'boissons', label: 'Boissons', emoji: '🍷' },
+  { key: 'droguerie', label: 'Droguerie & hygiène', emoji: '🧴' },
   { key: 'autres', label: 'Autres', emoji: '🛍️' },
-  // Placard : ce qu'on a presque toujours chez soi. Replié par défaut dans l'app.
+  // Placard : ce qu'on a presque toujours chez soi. Coché d'office dans l'app.
   { key: 'placard', label: 'Placard', emoji: '🧂', pantry: true },
 ];
 
@@ -120,6 +122,7 @@ const RULES = [
       /^poudre de betterave/,
     ],
   },
+  { aisle: 'surgeles', match: [/surgele/, /^glaces?( |$)/] },
   { aisle: 'boissons', match: [/^(vin|rhum|biere|the|cafe|jus|matcha)( |$)/] },
 ];
 
@@ -133,6 +136,11 @@ export function aisleOf(canonicalName) {
     (r) => r.match.some((re) => re.test(n)) && !(r.except ?? []).some((re) => re.test(n)),
   );
   return rule?.aisle ?? 'autres';
+}
+
+/** Clé de rayon valide (pour un choix fait à la main), sinon null. */
+export function validAisle(key) {
+  return typeof key === 'string' && AISLE_BY_KEY.has(key) ? key : null;
 }
 
 export function aisleByKey(key) {
