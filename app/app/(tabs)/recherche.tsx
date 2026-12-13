@@ -31,9 +31,25 @@ import {
   statusMeta,
 } from '../../lib/api';
 import { currentSeason, formatDuration, totalMinutesOf } from '../../lib/recipes';
-import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PersonIcon, PotIcon, SortIcon } from '../../components/Icons';
+import {
+  AutumnIcon,
+  CheckIcon,
+  ClockIcon,
+  FilterIcon,
+  HeartIcon,
+  HourglassIcon,
+  PersonIcon,
+  PlusIcon,
+  PotIcon,
+  SortIcon,
+  SpringIcon,
+  SummerIcon,
+  VeganIcon,
+  VegetarianIcon,
+  WinterIcon,
+} from '../../components/Icons';
 import { exampleFromTitle, SearchBar } from '../../components/SearchBar';
-import { NutriScoreMini } from '../../components/NutritionCard';
+import { GRADE_COLORS } from '../../components/NutritionCard';
 import { AccountsModal } from '../../components/AccountsModal';
 import { accountOf, listAccounts } from '../../lib/accounts';
 import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
@@ -741,8 +757,21 @@ function RecipeCard({
   onPress: () => void;
   onToggleFavorite: () => void;
 }) {
-  const totalMinutes = totalMinutesOf(recipe);
   const compact = width < 220;
+  // Temps « actif » (préparation + cuisson) et repos affichés à part : 20 min de
+  // travail + 2 h de frigo ne se lisent pas comme « 2 h 20 ».
+  const activeMinutes = (recipe.prep_time_minutes ?? 0) + (recipe.cook_time_minutes ?? 0) || null;
+  const restMinutes = recipe.rest_time_minutes || null;
+  const veggie = recipe.diets?.includes('vegan') ? 'Vegan' : recipe.diets?.includes('vegetarien') ? 'Végé' : null;
+  const ingredientCount = recipe.ingredient_count ?? 0;
+  // « De saison » seulement si la recette est marquée pour quelques saisons
+  // dont celle en cours (toute l'année : pas d'intérêt à le signaler).
+  const season = currentSeason();
+  const inSeason = !!recipe.seasons && recipe.seasons.length < 4 && recipe.seasons.includes(season);
+  // Statut : seuls « Validée » et « Planifiée » apportent une info (« À tester » est le cas général).
+  const statusBadge =
+    recipe.status === 'validated' || recipe.status === 'planned' ? statusMeta(recipe.status) : null;
+  const iconSize = compact ? 13 : 15;
 
   return (
     <Pressable
@@ -765,59 +794,98 @@ function RecipeCard({
           accessibilityLabel={recipe.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
           style={({ pressed }) => [styles.cardFavorite, pressed && { transform: [{ scale: 0.88 }] }]}
         >
-          <HeartIcon
-            color={colors.accent}
-            filled={recipe.is_favorite}
-            size={compact ? 17 : 19}
-          />
+          <HeartIcon color={colors.accent} filled={recipe.is_favorite} size={compact ? 17 : 19} />
         </Pressable>
-        {recipe.nutriscore_grade ? (
-          <View style={styles.cardNutriscore}>
-            <NutriScoreMini grade={recipe.nutriscore_grade} compact={compact} />
+        {recipe.nutriscore_grade || recipe.kcal_per_serving ? (
+          <View
+            style={styles.cardNutriscore}
+            accessibilityLabel={[
+              recipe.nutriscore_grade && `Nutri-Score ${recipe.nutriscore_grade}`,
+              recipe.kcal_per_serving && `${recipe.kcal_per_serving} kilocalories par portion`,
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          >
+            {recipe.nutriscore_grade ? (
+              <View style={[styles.cardGrade, { backgroundColor: GRADE_COLORS[recipe.nutriscore_grade] }]}>
+                <Text style={styles.cardGradeText}>{recipe.nutriscore_grade}</Text>
+              </View>
+            ) : null}
+            {recipe.kcal_per_serving ? (
+              <Text style={[styles.cardKcal, !recipe.nutriscore_grade && { paddingLeft: 4 }]}>
+                {Math.round(recipe.kcal_per_serving)} kcal
+              </Text>
+            ) : null}
           </View>
         ) : null}
-        {recipe.status !== 'validated' && (
-          <View
-            style={[
-              styles.cardStatusBadge,
-              recipe.status === 'to_test'
-                ? styles.cardStatusBadgeToTest
-                : { backgroundColor: statusMeta(recipe.status).color },
-            ]}
-          >
-            <Text
-              style={[
-                styles.cardStatusBadgeText,
-                recipe.status === 'to_test' && { color: colors.text },
-              ]}
-            >
-              {statusMeta(recipe.status).label.toUpperCase()}
-            </Text>
+        {statusBadge ? (
+          <View style={[styles.cardStatusBadge, { backgroundColor: statusBadge.color }]}>
+            {recipe.status === 'validated' && <CheckIcon color={colors.onAccent} size={10} strokeWidth={3.4} />}
+            <Text style={styles.cardStatusBadgeText}>{statusBadge.label.toUpperCase()}</Text>
           </View>
-        )}
+        ) : inSeason ? (
+          <View style={styles.cardSeason}>
+            <SeasonIcon season={season} color={colors.success} size={13} />
+            <Text style={styles.cardSeasonText}>De saison</Text>
+          </View>
+        ) : null}
       </View>
       <View style={[styles.cardBody, compact && styles.cardBodyCompact]}>
         <Text style={[styles.cardTitle, compact && styles.cardTitleCompact]} numberOfLines={3}>
           {recipe.title}
         </Text>
-        <View style={styles.cardMeta}>
-          {totalMinutes ? (
-            <View style={styles.cardMetaItem}>
-              <ClockIcon color={colors.text} size={compact ? 13 : 15} />
-              <Text style={styles.cardMetaText}>{formatDuration(totalMinutes)}</Text>
-            </View>
-          ) : null}
-          {totalMinutes && recipe.servings ? <Text style={styles.cardMetaSep}>|</Text> : null}
-          {recipe.servings ? (
-            <Text style={styles.cardMetaText}>{recipe.servings} pers.</Text>
-          ) : null}
-          {!totalMinutes && !recipe.servings ? (
-            <Text style={styles.cardMetaText}>{recipe.source_platform}</Text>
+        <View style={styles.cardInfo}>
+          <View style={styles.cardMeta}>
+            {[
+              activeMinutes ? (
+                <View key="time" style={styles.cardMetaItem}>
+                  <ClockIcon color={colors.text} size={iconSize} />
+                  <Text style={styles.cardMetaText}>{formatDuration(activeMinutes)}</Text>
+                </View>
+              ) : null,
+              restMinutes ? (
+                <View key="rest" style={[styles.cardMetaItem, { gap: 1 }]} accessibilityLabel={`plus ${formatDuration(restMinutes)} de repos`}>
+                  <HourglassIcon color={colors.text} size={iconSize} />
+                  <Text style={styles.cardMetaText}>+ {formatDuration(restMinutes)}</Text>
+                </View>
+              ) : null,
+              veggie ? (
+                <View key="veggie" style={styles.cardMetaItem}>
+                  {veggie === 'Vegan' ? (
+                    <VeganIcon color={colors.success} size={iconSize} />
+                  ) : (
+                    <VegetarianIcon color={colors.success} size={iconSize} />
+                  )}
+                  <Text style={[styles.cardMetaText, { color: colors.success }]}>{veggie}</Text>
+                </View>
+              ) : null,
+            ]
+              .filter(Boolean)
+              .flatMap((item, i) =>
+                i === 0
+                  ? [item]
+                  : [
+                      <Text key={`sep${i}`} style={styles.cardMetaSep} accessibilityElementsHidden importantForAccessibility="no">
+                        ·
+                      </Text>,
+                      item,
+                    ],
+              )}
+          </View>
+          {ingredientCount > 0 ? (
+            <Text style={styles.cardMetaMuted}>
+              {ingredientCount} ingrédient{ingredientCount > 1 ? 's' : ''}
+            </Text>
           ) : null}
         </View>
       </View>
     </Pressable>
   );
+}
+
+function SeasonIcon({ season, ...props }: { season: Season; color: string; size: number }) {
+  const Icon = { printemps: SpringIcon, ete: SummerIcon, automne: AutumnIcon, hiver: WinterIcon }[season];
+  return <Icon {...props} />;
 }
 
 // Largeur max du libellé « Importer » quand le bouton est déplié.
@@ -898,6 +966,9 @@ const styles = StyleSheet.create({
   },
   controls: {
     paddingTop: spacing.md,
+    // Marge sous la recherche : les cartes qui défilent s'arrêtent avant la barre
+    // au lieu d'être coupées pile contre elle (compensée par le haut de la liste).
+    paddingBottom: spacing.sm,
     paddingHorizontal: spacing.lg,
     gap: spacing.sm,
     width: '100%',
@@ -1136,6 +1207,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: spacing.lg,
+    paddingTop: spacing.sm,
     paddingBottom: 96,
     gap: spacing.md,
     flexGrow: 1,
@@ -1210,7 +1282,37 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: spacing.sm,
     left: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderRadius: radii.sm,
+    padding: 3,
+    paddingRight: 8,
+    ...shadows.soft,
   },
+  cardGrade: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardGradeText: { color: '#FFFFFF', fontFamily: fonts.bold, fontSize: 13 },
+  cardKcal: { fontFamily: fonts.bold, fontSize: 12, color: colors.text },
+  cardSeason: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  cardSeasonText: { fontFamily: fonts.bold, fontSize: 10, color: colors.success, letterSpacing: 0.3 },
   cardFavorite: {
     position: 'absolute',
     bottom: spacing.sm,
@@ -1231,9 +1333,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
     borderRadius: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     transform: [{ rotate: '-4deg' }],
   },
-  cardStatusBadgeToTest: { backgroundColor: colors.pop },
   cardStatusBadgeText: {
     color: colors.onAccent,
     fontSize: 10,
@@ -1264,7 +1368,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: spacing.xs,
+    columnGap: 5,
+    rowGap: 2,
   },
   cardMetaItem: {
     flexDirection: 'row',
@@ -1276,9 +1381,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.text,
   },
-  cardMetaSep: {
+  cardInfo: { gap: 4 },
+  cardMetaSep: { fontFamily: fonts.bold, fontSize: 13, color: colors.textMuted },
+  cardMetaMuted: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 12,
     color: colors.textMuted,
   },
   fab: {

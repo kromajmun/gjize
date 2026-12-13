@@ -207,7 +207,8 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
 const RECIPE_SUMMARY_COLUMNS =
   'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, rest_time_minutes, times_estimated, servings, meal_type, status, is_favorite, seasons, diets, nutrition, source_author, source_author_url, created_at, ' +
   // Seule la lettre du Nutri-Score, pas le détail nutritionnel (trop lourd pour une liste).
-  'nutriscore_grade:nutrition_facts->nutriscore->>grade';
+  'nutriscore_grade:nutrition_facts->nutriscore->>grade, ' +
+  'kcal_per_serving:nutrition_facts->per_serving->kcal';
 
 export async function listRecipes({ limit = 1000 } = {}) {
   const supabase = getSupabase();
@@ -233,6 +234,7 @@ export async function listRecipes({ limit = 1000 } = {}) {
     return {
       ...recipe,
       ingredient_names: [...names],
+      ingredient_count: (ingredients ?? []).filter((ing) => ing?.name).length,
       source_author_avatar_url: (avatarKey && avatars.get(avatarKey)) || null,
     };
   });

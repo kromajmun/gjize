@@ -356,22 +356,25 @@ export function WinterIcon({ size = 20, color, strokeWidth = 1.9 }: IconProps) {
 }
 
 export function VegetarianIcon({ size = 20, color, strokeWidth = 1.9 }: IconProps) {
-  // Feuille
-  return (
-    <Svg {...lineSvg(size, color, strokeWidth)}>
-      <Path d="M5 19C5 10 10 4.5 20 4c.3 9.5-5 15-12.5 15H5z" />
-      <Path d="M5 19c3-4.5 6.5-8 10.5-10.5" />
-    </Svg>
-  );
-}
-
-export function VeganIcon({ size = 20, color, strokeWidth = 1.9 }: IconProps) {
   // Jeune pousse à deux feuilles
   return (
     <Svg {...lineSvg(size, color, strokeWidth)}>
       <Path d="M12 21.5c0-5 .3-8.5-1-11.5" />
       <Path d="M11 10C10.5 5.5 6.5 3.5 2.5 4c.3 4.6 4 7.3 8.5 6z" />
       <Path d="M11.8 14.5c.5-4.4 4.3-6.9 9.2-6.5-.5 4.6-4.5 7.4-9.2 6.5z" />
+    </Svg>
+  );
+}
+
+export function VeganIcon({ size = 20, color, strokeWidth = 1.9 }: IconProps) {
+  // Plante en coupe à trois feuilles (lotus)
+  return (
+    <Svg {...lineSvg(size, color, strokeWidth)}>
+      <Path d="M2 9a10 10 0 1 0 20 0" />
+      <Path d="M12 19a10 10 0 0 1 10-10" />
+      <Path d="M2 9a10 10 0 0 1 10 10" />
+      <Path d="M12 4a9.7 9.7 0 0 1 2.99 7.5" />
+      <Path d="M9.01 11.5A9.7 9.7 0 0 1 12 4" />
     </Svg>
   );
 }

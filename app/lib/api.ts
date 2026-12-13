@@ -97,6 +97,9 @@ export type RecipeSummary = {
   is_favorite: boolean;
   // Lettre du Nutri-Score estimé (listes uniquement), null si non calculé.
   nutriscore_grade?: NutriScoreGrade | null;
+  // Calories par portion (calcul CIQUAL), liste /recipes uniquement.
+  kcal_per_serving?: number | null;
+  ingredient_count?: number;
   // Critères de recherche — null tant que la recette n'a pas été classée.
   seasons: Season[] | null;
   diets: Diet[] | null;
