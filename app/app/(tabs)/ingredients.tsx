@@ -72,6 +72,10 @@ export default function IngredientsScreen() {
       <FlatList
         data={ingredients}
         keyExtractor={(i) => i.id}
+        // Tout rendre d'emblée (~100 lignes de texte, c'est léger) : avec le
+        // rendu progressif par défaut, l'élan du scroll sur iPhone butait sur
+        // la fin des lignes déjà affichées et le défilement s'arrêtait net.
+        initialNumToRender={Math.max(ingredients.length, 10)}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>

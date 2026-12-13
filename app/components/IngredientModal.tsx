@@ -98,6 +98,7 @@ export function IngredientModal({
             <FlatList
               data={recipes}
               keyExtractor={(r) => r.id}
+              initialNumToRender={Math.max(recipes.length, 10)}
               contentContainerStyle={styles.list}
               ListEmptyComponent={
                 <View style={styles.center}>
