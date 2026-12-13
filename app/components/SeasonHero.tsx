@@ -277,7 +277,7 @@ export function SeasonHero({ season, onPress }: { season: Season; onPress?: () =
       ) : null}
 
       <View style={[styles.textBlock, compact && styles.textBlockCompact]}>
-        <Text style={[styles.kicker, { color: theme.sub }, compact && { fontSize: 22 }]}>
+        <Text style={[styles.kicker, { color: theme.sub }, compact && { fontSize: 17 }]}>
           De saison en ce moment,
         </Text>
         <Text style={[styles.title, { color: theme.text }, compact && { fontSize: 40, lineHeight: 44 }]}>

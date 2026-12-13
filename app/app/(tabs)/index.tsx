@@ -118,6 +118,7 @@ export default function HomeScreen() {
         accessibilityRole="button"
         style={({ pressed }) => [
           styles.cta,
+          !wide && styles.ctaCompact,
           pressed && styles.ctaPressed,
           (!data || data.length === 0) && { opacity: 0.5 },
         ]}
@@ -125,7 +126,9 @@ export default function HomeScreen() {
         {/* Le chat aux ramens dépasse du bouton, comme un écusson cousu dessus */}
         <Image source={catRamen} style={styles.ctaCat} resizeMode="contain" />
         <View style={{ flex: 1 }}>
-          <Text style={styles.ctaTitle}>On mange quoi ?</Text>
+          <Text style={[styles.ctaTitle, !wide && styles.ctaTitleCompact]} numberOfLines={1}>
+            On mange quoi ?
+          </Text>
           <Text style={styles.ctaSubtitle}>Panne d'inspi ? Swipe des idées au hasard</Text>
         </View>
         <Text style={styles.ctaArrow}>→</Text>
@@ -367,6 +370,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     ...shadows.button,
   },
+  // Téléphone : bouton plus bas, la tête du chat dépasse d'environ 35 px.
+  ctaCompact: { marginTop: spacing.lg + 36, paddingVertical: spacing.md, paddingRight: spacing.lg },
+  ctaTitleCompact: { fontSize: 20 },
   ctaPressed: { transform: [{ translateY: 3 }], boxShadow: `0px 1px 0px ${colors.text}` },
   ctaCat: {
     position: 'absolute',
