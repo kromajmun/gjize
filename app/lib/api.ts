@@ -104,6 +104,11 @@ export type RecipeSummary = {
   created_at: string;
   // Noms des ingrédients (liste /recipes uniquement), pour la recherche texte.
   ingredient_names?: string[];
+  // Compte Instagram / chaîne YouTube de la vidéo source (null : inconnu).
+  source_author?: string | null;
+  source_author_url?: string | null;
+  // Photo de profil du compte (chaînes YouTube seulement), liste /recipes uniquement.
+  source_author_avatar_url?: string | null;
 };
 
 export type RecipePatch = {
@@ -125,9 +130,6 @@ export type RecipeIngredientLink = {
 };
 
 export type Recipe = RecipeSummary & {
-  // Compte Instagram / chaîne YouTube de la vidéo source (null : inconnu).
-  source_author?: string | null;
-  source_author_url?: string | null;
   ingredients: Ingredient[];
   steps: string[];
   raw_transcript: string | null;

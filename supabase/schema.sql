@@ -336,3 +336,24 @@ create policy "users see own shopping_items" on shopping_items
 
 alter table recipes add column if not exists source_author text check (source_author is null or char_length(source_author) between 1 and 100);
 alter table recipes add column if not exists source_author_url text;
+
+-- ----------------------------------------------------------------------------
+-- V2.8 — Photos de profil des comptes sources (modale « Comptes » de la liste).
+-- Une ligne par compte vérifié ; avatar_url NULL = pas de photo trouvée
+-- (YouTube via yt-dlp ; Instagram via l'API Graph, comptes pros seulement).
+-- Rempli à l'import et par scripts/backfill-avatars.js.
+-- ----------------------------------------------------------------------------
+
+create table if not exists source_accounts (
+  platform text not null check (platform in ('instagram', 'youtube', 'web')),
+  handle text not null, -- en minuscules, comme recipes.source_author
+  avatar_url text,
+  checked_at timestamptz not null default now(),
+  primary key (platform, handle)
+);
+
+alter table source_accounts enable row level security;
+
+drop policy if exists "source_accounts readable by all" on source_accounts;
+create policy "source_accounts readable by all" on source_accounts
+  for select using (true);

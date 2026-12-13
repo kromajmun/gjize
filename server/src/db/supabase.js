@@ -205,7 +205,7 @@ export async function saveRecipe({ userId, sourceUrl, sourcePlatform, recipe, tr
  */
 // Colonnes renvoyées par les listes (sans transcript ni étapes, pour rester léger).
 const RECIPE_SUMMARY_COLUMNS =
-  'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, rest_time_minutes, times_estimated, servings, meal_type, status, is_favorite, seasons, diets, nutrition, created_at, ' +
+  'id, title, source_url, source_platform, thumbnail_url, prep_time_minutes, cook_time_minutes, rest_time_minutes, times_estimated, servings, meal_type, status, is_favorite, seasons, diets, nutrition, source_author, source_author_url, created_at, ' +
   // Seule la lettre du Nutri-Score, pas le détail nutritionnel (trop lourd pour une liste).
   'nutriscore_grade:nutrition_facts->nutriscore->>grade';
 
@@ -220,6 +220,7 @@ export async function listRecipes({ limit = 1000 } = {}) {
     .limit(limit);
 
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  const avatars = await listAccountAvatars();
   // La recherche texte de l'app porte aussi sur les ingrédients : on n'envoie
   // que leurs noms (affiché + générique), pas les quantités.
   return (data ?? []).map(({ ingredients, ...recipe }) => {
@@ -228,8 +229,50 @@ export async function listRecipes({ limit = 1000 } = {}) {
       if (ing?.name) names.add(ing.name);
       if (ing?.canonical_name) names.add(ing.canonical_name);
     }
-    return { ...recipe, ingredient_names: [...names] };
+    const avatarKey = recipe.source_author ? `${recipe.source_platform}:${recipe.source_author.toLowerCase()}` : null;
+    return {
+      ...recipe,
+      ingredient_names: [...names],
+      source_author_avatar_url: (avatarKey && avatars.get(avatarKey)) || null,
+    };
   });
+}
+
+// --- Photos de profil des comptes sources (table source_accounts) ----------
+
+/** Carte « plateforme:pseudo » → URL de la photo. Vide si la table n'existe pas encore. */
+export async function listAccountAvatars() {
+  const supabase = getSupabase();
+  if (!supabase) return new Map();
+  const { data, error } = await supabase.from('source_accounts').select('platform, handle, avatar_url').not('avatar_url', 'is', null);
+  if (error) {
+    if (!/source_accounts/.test(error.message)) console.warn(`[avatars] ${error.message}`);
+    return new Map();
+  }
+  return new Map(data.map((r) => [`${r.platform}:${r.handle}`, r.avatar_url]));
+}
+
+/** Ligne d'un compte déjà vérifié, ou null. */
+export async function getAccountAvatar(platform, handle) {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('source_accounts')
+    .select('avatar_url, checked_at')
+    .eq('platform', platform)
+    .eq('handle', handle)
+    .maybeSingle();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  return data;
+}
+
+export async function saveAccountAvatar(platform, handle, avatarUrl) {
+  const supabase = getSupabase();
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('source_accounts')
+    .upsert({ platform, handle, avatar_url: avatarUrl, checked_at: new Date().toISOString() });
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
 }
 
 /**

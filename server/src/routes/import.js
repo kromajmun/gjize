@@ -4,6 +4,7 @@ import { transcribeAudio } from '../pipeline/transcribe.js';
 import { extractRecipe, extractRecipeFromJsonLd } from '../pipeline/extract.js';
 import { scrapeRecipePage } from '../pipeline/scrape.js';
 import { refreshRecipeNutrition } from '../pipeline/nutrition.js';
+import { refreshAccountAvatar } from '../pipeline/avatars.js';
 import { saveRecipe, uploadThumbnailFromUrl, listCanonicalNames } from '../db/supabase.js';
 
 export const importRouter = Router();
@@ -125,6 +126,10 @@ importRouter.post('/import-recipe', async (req, res) => {
         transcript,
       });
       if (saved) console.log(`[import] sauvegardé en DB : ${saved.id}`);
+      // Photo du compte (YouTube, ou Instagram si l'API Graph est configurée), en arrière-plan : n'allonge pas l'import.
+      if (saved && metadata.author?.name) {
+        refreshAccountAvatar({ platform, handle: metadata.author.name, url: metadata.author.url });
+      }
       else console.log('[import] DB désactivée — recette renvoyée sans sauvegarde');
     } catch (dbErr) {
       console.warn(`[import] sauvegarde DB échouée (recette renvoyée quand même) : ${dbErr.message}`);

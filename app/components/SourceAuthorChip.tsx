@@ -2,16 +2,7 @@ import { Linking, Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'reac
 import type { Recipe } from '../lib/api';
 import { GlobeIcon, InstagramLogo, YouTubeLogo } from './Icons';
 import { colors, fonts, radii, spacing } from '../lib/theme';
-
-/** Nom de domaine lisible d'une page web (« marmiton.org »). */
-function hostOf(url: string): { host: string; origin: string } | null {
-  try {
-    const u = new URL(url);
-    return { host: u.hostname.replace(/^www\./, ''), origin: u.origin };
-  } catch {
-    return null;
-  }
-}
+import { hostOf } from '../lib/accounts';
 
 /**
  * Petit lien vers l'auteur de la recette, sous la photo : logo de la plateforme

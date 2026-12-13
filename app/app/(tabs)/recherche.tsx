@@ -31,9 +31,11 @@ import {
   statusMeta,
 } from '../../lib/api';
 import { currentSeason, formatDuration, totalMinutesOf } from '../../lib/recipes';
-import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PotIcon, SortIcon } from '../../components/Icons';
+import { ClockIcon, FilterIcon, HeartIcon, PlusIcon, PersonIcon, PotIcon, SortIcon } from '../../components/Icons';
 import { exampleFromTitle, SearchBar } from '../../components/SearchBar';
 import { NutriScoreMini } from '../../components/NutritionCard';
+import { AccountsModal } from '../../components/AccountsModal';
+import { accountOf, listAccounts } from '../../lib/accounts';
 import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
 
 type StatusFilter = 'all' | RecipeStatus;
@@ -90,6 +92,7 @@ type Filters = {
   diets: Diet[]; // tous les régimes cochés
   nutritions: Nutrition[]; // un des profils cochés
   time: TimeFilter;
+  accounts: string[]; // clés de comptes (« instagram:pseudo »), une recette d'un des comptes
 };
 
 const EMPTY_FILTERS: Filters = {
@@ -99,6 +102,7 @@ const EMPTY_FILTERS: Filters = {
   diets: [],
   nutritions: [],
   time: 'all',
+  accounts: [],
 };
 
 const countActive = (f: Filters) =>
@@ -115,7 +119,12 @@ const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !=
 const normalize = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+// Les comptes ont leur propre icône (et leur propre compteur) : pas dans countActive.
 function matchesFilters(r: RecipeSummary, f: Filters) {
+  if (f.accounts.length > 0) {
+    const key = accountOf(r)?.key;
+    if (!key || !f.accounts.includes(key)) return false;
+  }
   if (f.status !== 'all' && r.status !== f.status) return false;
   if (f.mealType !== 'all' && r.meal_type !== f.mealType) return false;
   if (f.seasons.length > 0 && !f.seasons.some((s) => r.seasons?.includes(s))) return false;
@@ -151,6 +160,7 @@ export default function SearchScreen() {
   const [search, _setSearch] = useState(persisted.search);
   const [favoritesOnly, _setFavoritesOnly] = useState(persisted.favoritesOnly);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const queryClient = useQueryClient();
 
   const setFilters = (v: Filters) => { persisted.filters = v; _setFilters(v); };
@@ -206,7 +216,8 @@ export default function SearchScreen() {
   const haystacks = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of data ?? []) {
-      map.set(r.id, normalize([r.title, ...(r.ingredient_names ?? [])].join(' ')));
+      // Titre + ingrédients + compte source (« armand » trouve les recettes d'@armand_…).
+      map.set(r.id, normalize([r.title, ...(r.ingredient_names ?? []), accountOf(r)?.name ?? ''].join(' ')));
     }
     return map;
   }, [data]);
@@ -219,6 +230,14 @@ export default function SearchScreen() {
       return words.every((w) => hay.includes(w));
     };
   }, [search, haystacks]);
+
+  const accounts = useMemo(() => listAccounts(data ?? []), [data]);
+  // Nombre de recettes si on appliquait cette sélection de comptes (bouton de la modale).
+  const countForAccounts = (keys: string[]) =>
+    (data ?? []).filter(
+      (r) =>
+        (!favoritesOnly || r.is_favorite) && matchesSearch(r) && matchesFilters(r, { ...filters, accounts: keys }),
+    ).length;
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -279,6 +298,14 @@ export default function SearchScreen() {
       remove: () => setFilters({ ...filters, nutritions: toggle(filters.nutritions, n) }),
     });
   }
+  for (const key of filters.accounts) {
+    const account = accounts.find((a) => a.key === key);
+    activeChips.push({
+      key: `a-${key}`,
+      label: account ? (account.platform === 'web' ? account.name : `@${account.name}`) : key,
+      remove: () => setFilters({ ...filters, accounts: filters.accounts.filter((k) => k !== key) }),
+    });
+  }
   if (filters.time !== 'all') {
     activeChips.push({
       key: 'time',
@@ -314,6 +341,17 @@ export default function SearchScreen() {
               badge={activeCount > 0 ? String(activeCount) : undefined}
             >
               <FilterIcon color={colors.accent} size={22} />
+            </HeaderIconButton>
+            <HeaderIconButton
+              label={
+                filters.accounts.length > 0
+                  ? `Comptes (${filters.accounts.length} sélectionné${filters.accounts.length > 1 ? 's' : ''})`
+                  : 'Comptes'
+              }
+              onPress={() => setAccountsOpen(true)}
+              badge={filters.accounts.length > 0 ? String(filters.accounts.length) : undefined}
+            >
+              <PersonIcon color={colors.accent} size={22} />
             </HeaderIconButton>
             <Dropdown
               title="Tri"
@@ -417,6 +455,14 @@ export default function SearchScreen() {
         )}
       />
       <ImportFab onPress={() => router.push('/import')} />
+      <AccountsModal
+        visible={accountsOpen}
+        accounts={accounts}
+        selected={filters.accounts}
+        onApply={(keys) => setFilters({ ...filters, accounts: keys })}
+        onClose={() => setAccountsOpen(false)}
+        countFor={countForAccounts}
+      />
       <FilterPanel
         visible={panelOpen}
         filters={filters}
@@ -533,7 +579,7 @@ function FilterPanel({
           </ScrollView>
           <View style={styles.sheetFooter}>
             <Pressable
-              onPress={() => onChange(EMPTY_FILTERS)}
+              onPress={() => onChange({ ...EMPTY_FILTERS, accounts: filters.accounts })}
               style={({ pressed }) => [styles.sheetReset, pressed && { opacity: 0.7 }]}
             >
               <Text style={styles.sheetResetText}>Réinitialiser</Text>

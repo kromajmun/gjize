@@ -613,3 +613,13 @@ export function InstagramLogo({ size = 28 }: { size?: number }) {
     </Svg>
   );
 }
+
+/** Une personne : filtre par compte (influenceur, chaîne). */
+export function PersonIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx={12} cy={8} r={4} />
+      <Path d="M4.5 20.5c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5" />
+    </Svg>
+  );
+}
