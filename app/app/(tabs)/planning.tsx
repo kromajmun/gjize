@@ -495,7 +495,7 @@ const styles = StyleSheet.create({
   arrow: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surface,

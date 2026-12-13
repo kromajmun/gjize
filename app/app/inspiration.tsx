@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: radii.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.92)',
@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
   roundButton: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surface,

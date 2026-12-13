@@ -866,7 +866,7 @@ const styles = StyleSheet.create({
   iconButton: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radii.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1171,7 +1171,7 @@ const styles = StyleSheet.create({
     right: spacing.sm,
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surface,
@@ -1242,11 +1242,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.pop,
-    // 22 (icône) + 2 × 17 = 56 : un rond parfait quand le bouton est replié.
+    // 22 (icône) + 2 × 17 = 56 : un carré arrondi quand le bouton est replié.
     height: 56,
     minWidth: 56,
     paddingHorizontal: 17,
-    borderRadius: radii.pill,
+    borderRadius: radii.md + 2,
     ...shadows.pop,
     zIndex: 10,
   },

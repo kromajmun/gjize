@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
   close: {
     width: 36,
     height: 36,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     backgroundColor: colors.accentMuted,
     alignItems: 'center',
     justifyContent: 'center',

@@ -1006,7 +1006,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     overflow: 'hidden',
   },
-  voiceOn: { backgroundColor: colors.accent, borderRadius: radii.pill, width: 40, height: 40 },
+  voiceOn: { backgroundColor: colors.accent, borderRadius: radii.sm + 2, width: 40, height: 40 },
   dots: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6 },
   dot: { borderRadius: radii.pill, backgroundColor: colors.border },
   dotDone: { backgroundColor: colors.pop },
@@ -1032,7 +1032,7 @@ const styles = StyleSheet.create({
   tileCircle: {
     width: 64,
     height: 64,
-    borderRadius: 32,
+    borderRadius: 20,
     marginBottom: spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1072,7 +1072,7 @@ const styles = StyleSheet.create({
   timerAction: {
     width: 44,
     height: 44,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm + 2,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.accentMuted,

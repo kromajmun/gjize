@@ -462,7 +462,7 @@ export default function RecipeScreen() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Lancer le mode cuisine"
-              style={({ pressed }) => [styles.cookButton, pressed && styles.cookButtonPressed]}
+              style={({ pressed }) => [styles.cookButton, wideHeader && styles.cookButtonWide, pressed && styles.cookButtonPressed]}
             >
               {/* Le chat aux ramens dépasse du bouton, comme sur « On mange quoi ? » */}
               <Image source={catRamenCook} style={styles.cookSticker} resizeMode="contain" />
@@ -1079,7 +1079,7 @@ const styles = StyleSheet.create({
   tagIcon: {
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
@@ -1171,7 +1171,7 @@ const styles = StyleSheet.create({
   stepperButton: {
     width: 30,
     height: 30,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
     transitionDuration: '150ms',
@@ -1211,6 +1211,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     ...shadows.button,
   },
+  // Grand écran : le chat dépasse sous la photo (colonne de gauche, plus courte
+  // que les stats) : pas besoin de lui réserver autant de place.
+  cookButtonWide: { marginTop: spacing.lg },
   cookButtonPressed: { transform: [{ translateY: 3 }], boxShadow: `0px 1px 0px ${colors.text}` },
   cookSticker: {
     position: 'absolute',

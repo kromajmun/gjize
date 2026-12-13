@@ -592,7 +592,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     marginLeft: spacing.sm,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     backgroundColor: colors.accentMuted,
     alignItems: 'center',
     justifyContent: 'center',

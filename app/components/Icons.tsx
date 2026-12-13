@@ -225,13 +225,12 @@ export function HeartIcon({ size = 20, color, strokeWidth = 2.1, filled = false 
 // --- Fiche recette -----------------------------------------------------------
 
 /** Partager : trois nœuds reliés. */
-export function ShareIcon({ size = 20, color, strokeWidth = 2.1 }: IconProps) {
+export function ShareIcon({ size = 20, color, strokeWidth = 2 }: IconProps) {
+  // Partage façon iOS : boîte ouverte en haut, flèche qui en sort vers le haut.
   return (
     <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-      <Circle cx={17.5} cy={5.5} r={2.5} />
-      <Circle cx={6.5} cy={12} r={2.5} />
-      <Circle cx={17.5} cy={18.5} r={2.5} />
-      <Path d="M8.7 10.7l6.6-3.9M8.7 13.3l6.6 3.9" />
+      <Path d="M8.5 9.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7.5a2 2 0 0 0-2-2h-1.5" />
+      <Path d="M12 14.5V2.8M8.4 6.3 12 2.8l3.6 3.5" />
     </Svg>
   );
 }
