@@ -690,7 +690,14 @@ export async function uploadThumbnailFromUrl(sourceUrl, thumbnailUrl) {
     const ext = EXTENSION_BY_MIME[contentType] ?? 'jpg';
     const buffer = Buffer.from(await response.arrayBuffer());
 
-    const hash = crypto.createHash('sha256').update(sourceUrl).digest('hex').slice(0, 16);
+    // L'URL de l'image entre dans le nom : remplacer la miniature d'une recette
+    // crée un nouveau fichier au lieu d'écraser l'ancien, que le CDN garderait
+    // en cache 7 jours.
+    const hash = crypto
+      .createHash('sha256')
+      .update(`${sourceUrl}|${thumbnailUrl}`)
+      .digest('hex')
+      .slice(0, 16);
     const objectPath = `${hash}.${ext}`;
 
     const { error: uploadErr } = await supabase.storage

@@ -98,16 +98,21 @@ importRouter.post('/import-recipe', async (req, res) => {
       });
     }
 
-    let stableThumbnailUrl = metadata.thumbnailUrl ?? null;
-    if (metadata.thumbnailUrl) {
+    const thumbnailCandidates = metadata.thumbnailUrls?.length
+      ? metadata.thumbnailUrls
+      : [metadata.thumbnailUrl].filter(Boolean);
+    let stableThumbnailUrl = metadata.thumbnailUrl ?? thumbnailCandidates[0] ?? null;
+    for (const candidate of thumbnailCandidates) {
       console.log('[import] upload thumbnail dans Supabase Storage…');
-      const stored = await uploadThumbnailFromUrl(url, metadata.thumbnailUrl);
+      const stored = await uploadThumbnailFromUrl(url, candidate);
       if (stored) {
         stableThumbnailUrl = stored;
         console.log('[import] thumbnail uploadée');
-      } else {
-        console.warn('[import] thumbnail non uploadée, fallback sur URL CDN d\'origine');
+        break;
       }
+    }
+    if (thumbnailCandidates.length && !stableThumbnailUrl?.includes('/storage/v1/')) {
+      console.warn('[import] thumbnail non uploadée, fallback sur URL CDN d\'origine');
     }
 
     let saved = null;

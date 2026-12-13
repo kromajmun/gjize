@@ -275,11 +275,20 @@ export function detectPlatform(url) {
  * @returns {Promise<{
  *   audioFiles: string[],
  *   noAudio: boolean,
- *   metadata: { title?: string, description?: string, thumbnailUrl?: string, durationSeconds?: number },
+ *   metadata: { title?: string, description?: string, thumbnailUrl?: string, thumbnailUrls: string[], durationSeconds?: number },
  *   workDir: string,
  *   cleanup: () => Promise<void>
  * }>}
  */
+/**
+ * Miniatures YouTube au format d'origine de la vidéo (verticales pour un Short),
+ * par ordre de préférence. Absentes (404) pour une vidéo classique : sa
+ * miniature par défaut est alors déjà au bon format.
+ */
+export function youtubeOriginalThumbnailUrls(videoId) {
+  return ['oardefault', 'oar2'].map((name) => `https://i.ytimg.com/vi/${videoId}/${name}.jpg`);
+}
+
 export async function downloadAudio(url) {
   const platform = detectPlatform(url);
   if (platform === 'unknown') {
@@ -389,6 +398,13 @@ export async function downloadAudio(url) {
     title: info.title,
     description: info.description,
     thumbnailUrl: info.thumbnail,
+    // Par ordre de préférence. Sur YouTube, la miniature par défaut d'un Short
+    // est une vignette 16:9 où la vidéo verticale est posée sur un fond flou ;
+    // `oardefault` (« original aspect ratio ») est l'image d'origine, nette.
+    thumbnailUrls: [
+      ...(platform === 'youtube' && info.id ? youtubeOriginalThumbnailUrls(info.id) : []),
+      info.thumbnail,
+    ].filter(Boolean),
     durationSeconds: info.duration,
   };
 
