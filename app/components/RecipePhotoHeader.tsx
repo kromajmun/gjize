@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { ArrowLeftIcon, CloseIcon, MoreIcon } from './Icons';
+import { BackArrowButton } from './BackArrowButton';
+import { CloseIcon, MoreIcon } from './Icons';
 import { colors, fonts, spacing } from '../lib/theme';
 
 /**
@@ -65,10 +66,6 @@ export function RecipePhotoHeader({
     closeTimer.current = setTimeout(() => setActions(false), 350);
   };
 
-  // Flèche retour : glisse un peu vers la gauche au survol, un peu plus à l'appui.
-  const arrowShift = useRef(new Animated.Value(0)).current;
-  const nudgeArrow = (to: number) =>
-    Animated.spring(arrowShift, { toValue: to, speed: 28, bounciness: 10, useNativeDriver: false }).start();
   // Ouvert : les actions, plus la croix au toucher ; au survol, juste les actions
   // (la croix ne servirait à rien : il suffit de sortir du bandeau pour le fermer).
   const pillWidth = progress.interpolate({
@@ -94,21 +91,7 @@ export function RecipePhotoHeader({
       </Svg>
 
       <View style={[styles.topBar, wide && styles.topBarWide, { top: insets.top + (wide ? spacing.xl : spacing.md) }]}>
-        <Pressable
-          onPress={onBack}
-          onHoverIn={() => nudgeArrow(-4)}
-          onHoverOut={() => nudgeArrow(0)}
-          onPressIn={() => nudgeArrow(-7)}
-          onPressOut={() => nudgeArrow(0)}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-          style={({ pressed }) => [styles.roundButton, pressed && { opacity: 0.7 }]}
-        >
-          <Animated.View style={{ transform: [{ translateX: arrowShift }] }}>
-            <ArrowLeftIcon color={colors.accent} size={22} />
-          </Animated.View>
-        </Pressable>
+        <BackArrowButton onPress={onBack} />
         {/* Survol géré par pointerenter / pointerleave : un Pressable parent ne
             reçoit pas le survol quand ses enfants sont eux-mêmes des Pressable. */}
         <Animated.View
@@ -224,14 +207,6 @@ const styles = StyleSheet.create({
   toggleOverlay: { position: 'absolute', right: 0, top: 0 },
   toggleCover: { backgroundColor: 'rgb(253, 236, 239)', borderRadius: BUTTON / 2 },
   pillToggle: { width: BUTTON, height: BUTTON, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  roundButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(253, 236, 239, 0.94)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   bottom: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },
   below: { marginTop: spacing.xs },
   seal: { position: 'absolute', right: spacing.lg, bottom: spacing.xl - 4 },

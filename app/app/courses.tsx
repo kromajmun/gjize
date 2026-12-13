@@ -36,6 +36,7 @@ import {
   EmptyAislesTray,
   useAisleDrag,
 } from '../components/AisleDrag';
+import { BackArrowButton } from '../components/BackArrowButton';
 import { CartIcon, CheckIcon, ChevronDownIcon, CloseIcon } from '../components/Icons';
 import { PortionsStepper } from '../components/PortionsStepper';
 import { TextShareMenu } from '../components/ShareMenu';
@@ -108,15 +109,7 @@ export default function ShoppingListScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
-        <Pressable
-          onPress={close}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Fermer la liste de courses"
-          style={({ pressed }) => [styles.closeButton, pressed && { opacity: 0.5 }]}
-        >
-          <CloseIcon color={colors.accent} size={26} strokeWidth={2.6} />
-        </Pressable>
+        <BackArrowButton onPress={close} label="Retour aux menus" />
         <View style={{ flex: 1 }}>
           <Text style={styles.eyebrow}>Liste de courses</Text>
           <Text style={styles.title} numberOfLines={1}>
@@ -618,7 +611,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   // Même croix que le mode cuisine : icône seule, sans pastille.
-  closeButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -spacing.sm },
   toast: {
     position: 'absolute',
     bottom: spacing.xl,
