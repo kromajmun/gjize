@@ -1,4 +1,4 @@
-import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 type IconProps = { size?: number; color: string; strokeWidth?: number };
 
@@ -560,6 +560,46 @@ export function SpeakerOffIcon({ size = 20, color, strokeWidth = 2.2 }: IconProp
     <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
       <Path d="M16 9.5l5 5M21 9.5l-5 5" />
+    </Svg>
+  );
+}
+
+/** Flèche sortant d'une boîte : le lien s'ouvre dans un nouvel onglet. */
+export function ExternalLinkIcon({ size = 18, color, strokeWidth = 2.1 }: IconProps) {
+  return (
+    <Svg {...base(size)} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+    </Svg>
+  );
+}
+
+/** Logo YouTube (couleurs de la marque) : source d'une recette vidéo. */
+export function YouTubeLogo({ size = 28 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x={1} y={4.5} width={22} height={15} rx={4.5} fill="#FF0000" />
+      <Path d="M10 8.8v6.4l5.6-3.2z" fill="#FFFFFF" />
+    </Svg>
+  );
+}
+
+/** Logo Instagram (dégradé de la marque) : source d'une recette vidéo. */
+export function InstagramLogo({ size = 28 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Defs>
+        <LinearGradient id="igGradient" x1="0" y1="1" x2="1" y2="0">
+          <Stop offset="0" stopColor="#FEDA75" />
+          <Stop offset="0.3" stopColor="#FA7E1E" />
+          <Stop offset="0.55" stopColor="#D62976" />
+          <Stop offset="0.8" stopColor="#962FBF" />
+          <Stop offset="1" stopColor="#4F5BD5" />
+        </LinearGradient>
+      </Defs>
+      <Rect x={1.5} y={1.5} width={21} height={21} rx={6} fill="url(#igGradient)" />
+      <Rect x={6} y={6} width={12} height={12} rx={3.6} fill="none" stroke="#FFFFFF" strokeWidth={1.8} />
+      <Circle cx={12} cy={12} r={2.9} fill="none" stroke="#FFFFFF" strokeWidth={1.8} />
+      <Circle cx={16.1} cy={7.9} r={0.95} fill="#FFFFFF" />
     </Svg>
   );
 }

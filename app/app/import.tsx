@@ -1,9 +1,10 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
 import { CatRain } from '../components/CatRain';
 import { DotWaveLoader } from '../components/DotWaveLoader';
+import { ExternalLinkIcon, GlobeIcon, InstagramLogo, YouTubeLogo } from '../components/Icons';
 import { colors, focusRing, radii, spacing, fonts, shadows } from '../lib/theme';
 import { useFocus } from '../lib/useFocus';
 
@@ -58,8 +60,65 @@ function isVideoUrl(u: string) {
   return VIDEO_URL_RE.test(u);
 }
 
+/** Plateforme du lien, pour l'afficher avec son logo pendant l'import. */
+function sourceOf(u: string): { name: string; logo: React.ReactNode } {
+  if (/^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)\//i.test(u)) {
+    return { name: 'YouTube', logo: <YouTubeLogo size={32} /> };
+  }
+  if (/^https?:\/\/(?:[\w-]+\.)*instagram\.com\//i.test(u)) {
+    return { name: 'Instagram', logo: <InstagramLogo size={32} /> };
+  }
+  let host = 'Page web';
+  try {
+    host = new URL(u).hostname.replace(/^www\./, '');
+  } catch {}
+  return { name: host, logo: <GlobeIcon size={26} color={colors.accent} /> };
+}
+
+/**
+ * Le lien en cours d'import, en lecture seule : logo + plateforme + URL.
+ * Un clic ouvre la source dans un nouvel onglet (navigateur sur mobile).
+ */
+function SourceLink({ url }: { url: string }) {
+  const { name, logo } = sourceOf(url);
+  return (
+    <Pressable
+      onPress={() => Linking.openURL(url)}
+      accessibilityRole="link"
+      accessibilityLabel={`Ouvrir la source sur ${name} : ${url}`}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.source,
+        hovered && styles.sourceHovered,
+        pressed && styles.buttonPressed,
+      ]}
+    >
+      <View style={styles.sourceLogo}>{logo}</View>
+      <View style={styles.sourceText}>
+        <Text style={styles.sourceName} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={styles.sourceUrl} numberOfLines={1} ellipsizeMode="middle">
+          {url}
+        </Text>
+      </View>
+      <ExternalLinkIcon color={colors.accent} size={20} />
+    </Pressable>
+  );
+}
+
+// Mode démo (dev uniquement) : /import?demo=instagram|youtube|web affiche la
+// modale « en cours d'import » sans appeler le serveur, pour travailler le
+// design sans payer d'import ni ajouter de fausse recette en base.
+const DEMO_URLS: Record<string, string> = {
+  instagram: 'https://www.instagram.com/reels/DNpWfIUo1vY/',
+  youtube: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  web: 'https://www.marmiton.org/recettes/recette_gratin-dauphinois_11427.aspx',
+};
+
 export default function ImportScreen() {
-  const [url, setUrl] = useState('');
+  const { demo } = useLocalSearchParams<{ demo?: string }>();
+  const demoUrl = __DEV__ && demo ? DEMO_URLS[demo] ?? DEMO_URLS.instagram : null;
+  const [url, setUrl] = useState(demoUrl ?? '');
   const [notes, setNotes] = useState('');
   const urlFocus = useFocus();
   const notesFocus = useFocus();
@@ -96,15 +155,17 @@ export default function ImportScreen() {
   const isVideo = isVideoUrl(trimmedUrl);
   const importSteps = isVideo ? IMPORT_STEPS_VIDEO : IMPORT_STEPS_WEB;
 
+  const pending = mutation.isPending || demoUrl !== null;
+
   useEffect(() => {
-    if (!mutation.isPending) return;
+    if (!pending) return;
     setStepIndex(0);
     setGifUrl(PUSHEEN_GIFS[Math.floor(Math.random() * PUSHEEN_GIFS.length)]);
     const timers = importSteps.slice(1).map((step, i) =>
       setTimeout(() => setStepIndex(i + 1), step.delayMs),
     );
     return () => timers.forEach(clearTimeout);
-  }, [mutation.isPending, importSteps]);
+  }, [pending, importSteps]);
 
   const isValidUrl = ANY_HTTP_URL_RE.test(trimmedUrl);
 
@@ -151,22 +212,27 @@ export default function ImportScreen() {
             </View>
           )}
 
-          <Text style={styles.label}>Lien à importer</Text>
-          <TextInput
-            value={url}
-            onChangeText={setUrl}
-            placeholder="https://www.youtube.com/watch?v=..."
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            {...urlFocus.focusProps}
-            style={[styles.input, focusRing.none, urlFocus.focused && focusRing.bordered]}
-            editable={!mutation.isPending}
-          />
-          <Text style={styles.hint}>Vidéo YouTube / Instagram, ou page web (Marmiton, Cuisine AZ, 750g…).</Text>
+          {pending ? (
+            <SourceLink url={trimmedUrl} />
+          ) : (
+            <>
+              <Text style={styles.label}>Lien à importer</Text>
+              <TextInput
+                value={url}
+                onChangeText={setUrl}
+                placeholder="https://www.youtube.com/watch?v=..."
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                {...urlFocus.focusProps}
+                style={[styles.input, focusRing.none, urlFocus.focused && focusRing.bordered]}
+              />
+              <Text style={styles.hint}>Vidéo YouTube / Instagram, ou page web (Marmiton, Cuisine AZ, 750g…).</Text>
+            </>
+          )}
 
-          {!mutation.isPending && (
+          {!pending && (
             <>
               <Text style={styles.label}>Notes (optionnel)</Text>
               <TextInput
@@ -195,7 +261,7 @@ export default function ImportScreen() {
             </>
           )}
 
-          {mutation.isPending ? (
+          {pending ? (
             <View style={styles.progressBox}>
               <DotWaveLoader
                 title={importSteps[stepIndex].label}
@@ -253,9 +319,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
   },
   closeText: { fontSize: 18, color: colors.text, fontFamily: fonts.bold },
   content: {
@@ -318,6 +381,21 @@ const styles = StyleSheet.create({
   },
   statusTitle: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   statusText: { fontFamily: fonts.regular, fontSize: 13, color: colors.text, lineHeight: 18 },
+  source: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  // Légère ombre au survol : le bloc « se soulève », il est cliquable.
+  sourceHovered: { boxShadow: '0px 4px 14px rgba(59, 10, 24, 0.12)' },
+  sourceLogo: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  sourceText: { flex: 1, minWidth: 0, gap: 2 },
+  sourceName: { fontFamily: fonts.bold, fontSize: 16, color: colors.text },
+  sourceUrl: { fontFamily: fonts.regular, fontSize: 13, color: colors.textMuted },
   progressBox: {
     gap: spacing.md,
   },

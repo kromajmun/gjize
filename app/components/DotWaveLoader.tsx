@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: fonts.bold,
     fontSize: 20,
-    color: colors.text,
+    color: colors.accent,
     textAlign: 'center',
   },
   subtitle: {
