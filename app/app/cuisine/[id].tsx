@@ -57,6 +57,7 @@ import {
 } from '../../lib/speech';
 import { colors, fonts, radii, shadows, spacing } from '../../lib/theme';
 import { exitWebFullscreen } from '../../lib/fullscreen';
+import { startLockScreenTimer, stopLockScreenTimer, updateLockScreenTimer } from '../../lib/lockScreenTimer';
 import { ingredientEmoji } from '../../lib/ingredientEmoji';
 
 /**
@@ -121,7 +122,10 @@ export default function CookModeScreen() {
   const goTo = useCallback((i: number) => setIndex(Math.min(last, Math.max(0, i))), [last]);
   // Avancer : étape suivante, ou écran de fin après la dernière.
   const next = useCallback(() => {
-    if (index >= last) setFinished(true);
+    if (index >= last) {
+      unlockAudio(); // le jingle de fin a besoin du son déverrouillé par ce tap
+      setFinished(true);
+    }
     else setIndex(index + 1);
   }, [index, last]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
@@ -194,7 +198,7 @@ export default function CookModeScreen() {
     if (ending.length === 0) return;
     setTimers((prev) => prev.map((t) => (t.endsAt && !t.done && t.endsAt <= now ? { ...t, done: true, left: 0 } : t)));
     if (voiceOnRef.current) {
-      speak(ending.map((t) => toSpeech(`Le minuteur de ${t.label}, étape ${t.step + 1}, est terminé.`)).join(' '));
+      speak(ending.map((t) => toSpeech(`Le minuteur de ${t.label} est terminé.`)).join(' '));
     }
   }, [now, timers]);
 
@@ -216,6 +220,7 @@ export default function CookModeScreen() {
 
   const onDurationPress = (key: string, label: string, seconds: number) => {
     unlockAudio();
+    startLockScreenTimer(); // démarre dans le tap : seul moment où le navigateur accepte le son
     const existing = timers.find((t) => t.key === key);
     if (!existing) {
       setNow(Date.now());
@@ -247,6 +252,40 @@ export default function CookModeScreen() {
     );
   const removeTimer = (key: string) => setTimers((prev) => prev.filter((t) => t.key !== key));
 
+  // Écran verrouillé : le minuteur le plus urgent s'affiche dans le widget « lecteur audio »
+  // (terminé d'abord, puis celui qui finit le plus tôt, puis un minuteur en pause).
+  const lockTimer =
+    timers.find((t) => t.done) ??
+    [...timers].filter((t) => t.endsAt).sort((a, b) => (a.endsAt ?? 0) - (b.endsAt ?? 0))[0] ??
+    timers[0];
+  const lockSecond = lockTimer ? Math.ceil(remainingOf(lockTimer, now)) : -1;
+  const togglePauseRef = useRef(togglePause);
+  togglePauseRef.current = togglePause;
+  useEffect(() => {
+    if (!lockTimer) {
+      stopLockScreenTimer();
+      return;
+    }
+    const others = timers.length > 1 ? `  (+${timers.length - 1})` : '';
+    const paused = !lockTimer.endsAt && !lockTimer.done;
+    updateLockScreenTimer(
+      {
+        title: lockTimer.done
+          ? `⏰ C'est prêt ! · ${lockTimer.label}${others}`
+          : `⏱ ${formatCountdown(lockSecond)}${paused ? ' (pause)' : ''} · ${lockTimer.label}${others}`,
+        subtitle: recipe?.title ?? 'Gjizë',
+        total: lockTimer.total,
+        remaining: lockSecond,
+        paused: paused || lockTimer.done,
+      },
+      {
+        onPlay: () => paused && togglePauseRef.current(lockTimer.key),
+        onPause: () => !paused && !lockTimer.done && togglePauseRef.current(lockTimer.key),
+      },
+    );
+  }, [lockTimer, lockSecond, timers.length, recipe?.title]);
+  useEffect(() => () => stopLockScreenTimer(), []);
+
   const ingredients = useMemo(() => (recipe ? cookIngredients(recipe, servingsParam) : []), [recipe, servingsParam]);
   const ingredientNames = useMemo(() => ingredients.map((ing) => ing.names), [ingredients]);
   // Ingrédients cités dans l'étape, dans l'ordre du texte : les mêmes que ceux colorés.
@@ -262,12 +301,13 @@ export default function CookModeScreen() {
   // Voix : lit l'étape à l'arrivée (bouton, swipe, flèches), se tait en sortant.
   const voiceOnRef = useRef(voiceOn);
   voiceOnRef.current = voiceOn;
-  const stepText = useMemo(() => stepSpeech(index + 1, step, forStep), [index, step, forStep]);
+  const stepText = useMemo(() => stepSpeech(step, forStep), [step, forStep]);
   useEffect(() => {
     // Lit via la ref : activer la voix ne relance pas ce qui vient d'être dit par toggleVoice.
     if (!voiceOnRef.current || finished || !step) return;
     speak(stepText);
-  }, [finished, stepText, step]);
+    // index : deux étapes au texte identique sont quand même relues.
+  }, [finished, stepText, step, index]);
   useEffect(() => () => stopSpeaking(), []);
   const toggleVoice = () => {
     const on = !voiceOn;
@@ -278,7 +318,16 @@ export default function CookModeScreen() {
     else stopSpeaking();
   };
   useEffect(() => {
-    if (finished && voiceOnRef.current) speak("Bon appétit ! C'est prêt, il ne reste plus qu'à passer à table.");
+    if (!finished) return;
+    // Jingle d'abord, puis la voix une fois les notes jouées.
+    try {
+      playCelebration();
+    } catch {
+      // Un souci de son ne doit pas empêcher la voix de conclure.
+    }
+    if (!voiceOnRef.current) return;
+    const h = setTimeout(() => speak("Et voilà, recette terminée ! Régalez-vous !"), 1300);
+    return () => clearTimeout(h);
   }, [finished]);
 
   // Le défilement repart du haut à chaque étape.
@@ -636,7 +685,6 @@ function FinishScreen({
 }) {
   const pop = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Vibration.vibrate(80);
     Animated.spring(pop, { toValue: 1, friction: 5, tension: 70, useNativeDriver: NATIVE_DRIVER }).start();
   }, [pop]);
   const catSize = wide ? 340 : 260;
@@ -920,6 +968,41 @@ function unlockAudio() {
   audioCtx ??= new Ctx();
   audioCtx.resume().catch(() => {});
 }
+/**
+ * Petit jingle de fin de recette : arpège joyeux (do-mi-sol-do) puis deux notes
+ * scintillantes. Sur le web via WebAudio ; sur mobile natif, une vibration festive.
+ */
+function playCelebration() {
+  const ctx = audioCtx;
+  if (!ctx) {
+    Vibration.vibrate([0, 60, 60, 60, 60, 140]);
+    return;
+  }
+  const notes: [number, number, number][] = [
+    // fréquence (Hz), départ (s), durée (s)
+    [523.25, 0, 0.16],
+    [659.25, 0.12, 0.16],
+    [783.99, 0.24, 0.16],
+    [1046.5, 0.36, 0.5],
+    [1318.5, 0.62, 0.12],
+    [1568.0, 0.72, 0.45],
+  ];
+  for (const [freq, start, dur] of notes) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const t = ctx.currentTime + start;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.28, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+}
+
 function beep() {
   const ctx = audioCtx;
   if (!ctx) return;

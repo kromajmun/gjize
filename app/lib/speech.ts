@@ -49,10 +49,9 @@ export function ingredientPhrase(qty: string, name: string): string {
   return `${qty} ${de}${cleanName}`;
 }
 
-/** Ce que dit la voix en arrivant sur une étape : son numéro, la consigne, puis ce qu'il faut. */
-export function stepSpeech(n: number, step: string, ingredients: { qty: string; name: string }[]): string {
-  const consigne = step.trim().replace(/[.!…]*$/, '.');
-  let text = `Étape ${n}. ${consigne}`;
+/** Ce que dit la voix en arrivant sur une étape : la consigne directement, puis ce qu'il faut. */
+export function stepSpeech(step: string, ingredients: { qty: string; name: string }[]): string {
+  let text = step.trim().replace(/[.!…]*$/, '.');
   if (ingredients.length > 0) {
     text += ` Il te faut : ${ingredients.map((i) => ingredientPhrase(i.qty, i.name)).join(', ')}.`;
   }
