@@ -120,6 +120,7 @@ Preuves rassemblées : la ligne en base a une `thumbnail_url` et une description
 - **Avertissements yt-dlp conservés pour YouTube** (`noWarnings` retiré) : c'est là que yt-dlp explique pourquoi des formats manquent.
 - **Messages distincts** : « aucun format lisible » ≠ « vérification anti-bot ». En cas de double échec, le message dit ce que chaque essai a donné.
 **Si ça persiste** : la combinaison qui marche est « IP résidentielle + sans cookies » → proxy résidentiel.
+**Revu le 2026-12-19** : rechute sur `6Oze4TBbtYs` juste après une rotation des cookies (« avec cookies : aucun format lisible / sans cookies : vérification anti-bot »). Client `tv` ajouté (`mweb,tv,default,web_safari`) : il accepte les cookies sans exiger de PO Token. Le message de double échec ne conseille plus de re-exporter les cookies quand YouTube les a acceptés (SABR-only) : ça ne change rien dans ce cas. Si `tv` ne suffit pas : PO Token (plugin bgutil) ou proxy résidentiel.
 
 ---
 

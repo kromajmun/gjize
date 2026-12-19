@@ -115,10 +115,16 @@ function buildYoutubeDoubleFailureError(withCookiesMsg, withoutCookiesMsg) {
     if (isAuthError('youtube', msg)) return 'vérification anti-bot';
     return errExcerpt(msg, 120);
   };
-  if (isAuthError('youtube', withCookiesMsg)) invalidateCookiesCache('youtube');
+  const cookiesRejected = isAuthError('youtube', withCookiesMsg);
+  if (cookiesRejected) invalidateCookiesCache('youtube');
+  // Re-exporter les cookies n'a de sens que si YouTube les a refusés. Quand il
+  // les accepte mais ne sert aucun format (SABR-only), des cookies neufs
+  // donnent exactement le même résultat.
+  const advice = cookiesRejected
+    ? "Re-exporter les cookies (fenêtre privée, compte dédié) peut aider ; si ça persiste, il faudra un proxy résidentiel."
+    : "Les cookies sont acceptés : en changer n'y fera rien. Il faudra un PO Token ou un proxy résidentiel.";
   return new Error(
-    `YouTube bloque le serveur. Avec cookies : ${describe(withCookiesMsg)}. Sans cookies : ${describe(withoutCookiesMsg)}. ` +
-      "Re-exporter les cookies (fenêtre privée, compte dédié) peut aider ; si ça persiste, il faudra un proxy résidentiel.",
+    `YouTube bloque le serveur. Avec cookies : ${describe(withCookiesMsg)}. Sans cookies : ${describe(withoutCookiesMsg)}. ${advice}`,
   );
 }
 
@@ -326,9 +332,12 @@ export async function downloadAudio(url) {
     // simulé. La majorité des imports étant des Shorts, on commence par
     // `mweb` (mobile web) qui expose l'audio des Shorts de façon fiable —
     // `default` et `web_safari` servent de fallback pour les vidéos longues.
+    // `tv` accepte les cookies sans exiger de PO Token : c'est le client qui
+    // a une chance de servir des formats quand le compte connecté est basculé
+    // en SABR-only (mweb/web_safari ne renvoient alors plus rien de lisible).
     ...(platform === 'youtube'
       ? {
-          extractorArgs: 'youtube:player_client=mweb,default,web_safari',
+          extractorArgs: 'youtube:player_client=mweb,tv,default,web_safari',
           // CRUCIAL : sans runtime JS, yt-dlp ne peut pas résoudre le
           // "n-sig challenge" de YouTube et seul le format 18 (mp4 muxed
           // ~10 Mo) est récupérable. Avec node, on débloque les formats
