@@ -140,6 +140,7 @@ export default function ImportScreen() {
           pathname: '/recipe/[id]',
           params: {
             id: data.saved_id,
+            ...(data.already_imported ? { already_imported: '1' } : {}),
             ...(data.recipe.fidelity ? { fidelity: data.recipe.fidelity } : {}),
             ...(data.recipe.fidelity_comment ? { fidelity_comment: data.recipe.fidelity_comment } : {}),
           },

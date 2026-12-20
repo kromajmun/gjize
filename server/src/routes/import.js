@@ -5,9 +5,16 @@ import { extractRecipe, extractRecipeFromJsonLd } from '../pipeline/extract.js';
 import { scrapeRecipePage } from '../pipeline/scrape.js';
 import { refreshRecipeNutrition } from '../pipeline/nutrition.js';
 import { refreshAccountAvatar } from '../pipeline/avatars.js';
-import { saveRecipe, uploadThumbnailFromUrl, listCanonicalNames } from '../db/supabase.js';
+import { saveRecipe, uploadThumbnailFromUrl, listCanonicalNames, findRecipeBySourceUrl } from '../db/supabase.js';
+import { sourceKey } from '../lib/sourceKey.js';
 
 export const importRouter = Router();
+
+// Imports en cours, par lien normalisé. Un second import du même lien lancé
+// pendant le premier (double clic, retry) attend sa fin puis renvoie la
+// recette créée, au lieu de créer un doublon : la vérification en base seule
+// ne voit pas une recette pas encore sauvegardée.
+const inFlight = new Map();
 
 importRouter.post('/import-recipe', async (req, res) => {
   const { url, userId, notes } = req.body ?? {};
@@ -26,6 +33,35 @@ importRouter.post('/import-recipe', async (req, res) => {
   // aucun bloc "Notes utilisateur" et le cache prompt reste hit.
   const trimmedNotes = typeof notes === 'string' ? notes.trim().slice(0, 2000) : '';
   const notesArg = trimmedNotes || null;
+
+  const key = sourceKey(url)?.key;
+  if (key) {
+    while (inFlight.has(key)) {
+      console.log('[import] même lien déjà en cours d\'import — on attend sa fin');
+      await inFlight.get(key);
+    }
+    // Pas d'await entre la fin de l'attente et l'enregistrement : aucun
+    // autre import du même lien ne peut se glisser entre les deux.
+    let release;
+    inFlight.set(key, new Promise((resolve) => (release = resolve)));
+    res.on('close', () => {
+      inFlight.delete(key);
+      release();
+    });
+  }
+
+  // Lien déjà importé (même sous une autre forme) : on renvoie la recette
+  // existante plutôt que d'en créer un doublon et de repayer Whisper / Claude.
+  // Best-effort : si la recherche échoue, on importe normalement.
+  try {
+    const existing = await findRecipeBySourceUrl(url);
+    if (existing) {
+      console.log(`[import] déjà importée : "${existing.title}" (${existing.id}) — pas de nouvel import`);
+      return res.json({ recipe: existing, saved_id: existing.id, already_imported: true });
+    }
+  } catch (e) {
+    console.warn(`[import] recherche de doublon échouée : ${e.message}`);
+  }
 
   let cleanup = null;
   try {

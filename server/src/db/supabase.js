@@ -5,6 +5,7 @@ import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../config.js';
+import { sourceKey } from '../lib/sourceKey.js';
 import { DIETS, SEASONS, profileFromGrade, sanitizeTags } from '../pipeline/tags.js';
 import { sanitizeTimes } from '../pipeline/times.js';
 import { validAisle } from '../catalog/aisles.js';
@@ -306,6 +307,27 @@ export async function getRecipeById(id) {
     data.recipe_ingredients.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   }
   return data;
+}
+
+/**
+ * Recette déjà importée depuis ce lien (variantes du même lien comprises),
+ * ou null. Sert à ne pas réimporter — ni repayer Whisper / Claude.
+ */
+export async function findRecipeBySourceUrl(url) {
+  const supabase = getSupabase();
+  const target = sourceKey(url);
+  if (!supabase || !target) return null;
+
+  const { data, error } = await supabase
+    .from('recipes')
+    .select('id, source_url, created_at')
+    .ilike('source_url', `%${target.needle.replace(/[%_]/g, '\\$&')}%`)
+    .order('created_at', { ascending: true })
+    .limit(20);
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+
+  const match = (data ?? []).find((r) => sourceKey(r.source_url)?.key === target.key);
+  return match ? getRecipeById(match.id) : null;
 }
 
 /** Supprime une recette par ID. */

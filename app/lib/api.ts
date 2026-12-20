@@ -259,6 +259,8 @@ export type ShoppingList = {
 export type ImportResponse = {
   recipe: Recipe & { source_url: string; source_platform: string };
   saved_id: string | null;
+  /** Lien déjà importé : `recipe` est la recette existante, rien n'a été créé. */
+  already_imported?: boolean;
 };
 
 class ApiError extends Error {

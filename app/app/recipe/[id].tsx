@@ -115,6 +115,7 @@ export default function RecipeScreen() {
     id: string;
     fidelity?: 'high' | 'medium' | 'low';
     fidelity_comment?: string;
+    already_imported?: string;
   }>();
   const { id } = params;
   const router = useRouter();
@@ -146,6 +147,8 @@ export default function RecipeScreen() {
   const [showFidelity, setShowFidelity] = useState(
     Boolean(params.fidelity && params.fidelity_comment),
   );
+  // Arrivée depuis un import dont le lien existait déjà : on le signale.
+  const [showAlready, setShowAlready] = useState(params.already_imported === '1');
 
   const { data: recipe, isLoading, error } = useQuery({
     queryKey: ['recipe', id],
@@ -512,6 +515,17 @@ export default function RecipeScreen() {
         )}
 
         <View style={styles.body}>
+          {showAlready && (
+            <FidelityBanner
+              level="already"
+              comment={`Ce lien est déjà dans tes recettes${
+                recipe?.created_at
+                  ? ` (importé le ${new Date(recipe.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })})`
+                  : ''
+              } : voici la fiche existante, sans nouvel import.`}
+              onDismiss={() => setShowAlready(false)}
+            />
+          )}
           {showFidelity && params.fidelity && params.fidelity_comment && (
             <FidelityBanner
               level={params.fidelity}
@@ -1072,12 +1086,13 @@ function LinkedIngredientRow({
 }
 
 const FIDELITY_CONFIG: Record<
-  'high' | 'medium' | 'low',
+  'high' | 'medium' | 'low' | 'already',
   { label: string; color: string; bg: string }
 > = {
   high: { label: '✓ Extraction fidèle', color: colors.success, bg: colors.successMuted },
   medium: { label: '◐ Extraction partielle', color: colors.accent, bg: colors.accentMuted },
   low: { label: '! Extraction incertaine', color: colors.danger, bg: colors.dangerMuted },
+  already: { label: '↺ Recette déjà importée', color: colors.accent, bg: colors.accentMuted },
 };
 
 function FidelityBanner({
@@ -1085,7 +1100,7 @@ function FidelityBanner({
   comment,
   onDismiss,
 }: {
-  level: 'high' | 'medium' | 'low';
+  level: keyof typeof FIDELITY_CONFIG;
   comment: string;
   onDismiss: () => void;
 }) {
