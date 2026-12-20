@@ -407,6 +407,13 @@ export async function downloadAudio(url) {
   const metadata = {
     title: info.title,
     description: info.description,
+    // Chapitres YouTube (début en secondes + titre) : servent à retrouver le
+    // passage d'une recette dans une vidéo qui en contient plusieurs.
+    chapters: Array.isArray(info.chapters)
+      ? info.chapters
+          .filter((c) => Number.isFinite(c?.start_time) && c?.title)
+          .map((c) => ({ start: Math.round(c.start_time), title: String(c.title).trim() }))
+      : [],
     thumbnailUrl: info.thumbnail,
     // Par ordre de préférence. Sur YouTube, la miniature par défaut d'un Short
     // est une vignette 16:9 où la vidéo verticale est posée sur un fond flou ;

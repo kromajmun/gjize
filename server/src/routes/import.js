@@ -16,6 +16,17 @@ export const importRouter = Router();
 // ne voit pas une recette pas encore sauvegardée.
 const inFlight = new Map();
 
+/** Lien YouTube qui démarre à `seconds` (remplace un éventuel t= existant). */
+function withTimecode(url, seconds) {
+  try {
+    const u = new URL(url);
+    u.searchParams.set('t', `${seconds}s`);
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 importRouter.post('/import-recipe', async (req, res) => {
   const { url, userId, notes } = req.body ?? {};
 
@@ -52,9 +63,11 @@ importRouter.post('/import-recipe', async (req, res) => {
 
   // Lien déjà importé (même sous une autre forme) : on renvoie la recette
   // existante plutôt que d'en créer un doublon et de repayer Whisper / Claude.
+  // Sauf avec des notes : elles servent notamment à importer une autre recette
+  // d'une vidéo qui en contient plusieurs.
   // Best-effort : si la recherche échoue, on importe normalement.
   try {
-    const existing = await findRecipeBySourceUrl(url);
+    const existing = notesArg ? null : await findRecipeBySourceUrl(url);
     if (existing) {
       console.log(`[import] déjà importée : "${existing.title}" (${existing.id}) — pas de nouvel import`);
       return res.json({ recipe: existing, saved_id: existing.id, already_imported: true });
@@ -116,6 +129,22 @@ importRouter.post('/import-recipe', async (req, res) => {
       `[import] extrait : "${recipe.title}" (${recipe.ingredients.length} ingrédients, ${recipe.steps.length} étapes)`,
     );
 
+    // Une recette choisie parmi plusieurs d'une vidéo YouTube : le lien source
+    // pointe sur son chapitre (« Voir la source » ouvre au bon moment).
+    // On n'accepte qu'un début de chapitre réel, et seulement avec des notes.
+    let sourceUrl = url;
+    const chapterStart = recipe.source_chapter_start;
+    if (
+      platform === 'youtube' &&
+      notesArg &&
+      Number.isInteger(chapterStart) &&
+      chapterStart > 0 &&
+      metadata.chapters?.some((c) => c.start === chapterStart)
+    ) {
+      sourceUrl = withTimecode(url, chapterStart);
+      console.log(`[import] recette au chapitre ${chapterStart} s → ${sourceUrl}`);
+    }
+
     if (!recipe.isRecipe) {
       // Cas typique : recette écrite à l'écran sur fond de musique, légende
       // faite de hashtags. On ne lit pas les images : seules les notes peuvent
@@ -156,7 +185,7 @@ importRouter.post('/import-recipe', async (req, res) => {
     try {
       saved = await saveRecipe({
         userId,
-        sourceUrl: url,
+        sourceUrl,
         sourcePlatform: platform,
         recipe: { ...recipe, thumbnailUrl: stableThumbnailUrl, sourceAuthor: metadata.author ?? null },
         transcript,
@@ -192,7 +221,7 @@ importRouter.post('/import-recipe', async (req, res) => {
     return res.json({
       recipe: {
         ...recipe,
-        source_url: url,
+        source_url: sourceUrl,
         source_platform: platform,
         thumbnail_url: stableThumbnailUrl,
         // status est appliqué côté DB (défaut 'to_test'), on le renvoie pour cohérence UI.

@@ -106,6 +106,11 @@ const SAVE_RECIPE_TOOL = {
           "1 à 2 phrases en français qui listent honnêtement ce qui a été inféré, complété ou reformulé (quantités manquantes, étapes déduites, meal_type devine, etc.). Si tout vient de la source, dis-le clairement.",
       },
       ...TAGS_SCHEMA_PROPERTIES,
+      source_chapter_start: {
+        type: ['integer', 'null'],
+        description:
+          "Début (en secondes) du chapitre de la vidéo où se trouve la recette extraite. À remplir UNIQUEMENT si une liste de chapitres est fournie ET que la vidéo contient plusieurs recettes dont l'utilisateur a demandé une seule dans ses notes : reprends alors le début exact du chapitre de cette recette. null dans tous les autres cas.",
+      },
     },
     required: [
       'title',
@@ -152,6 +157,14 @@ export async function extractRecipe(transcript, metadata = {}, notes = null, exi
   if (metadata.title) userParts.push(`Titre de la vidéo : ${metadata.title}`);
   if (metadata.description) {
     userParts.push(`Description : ${metadata.description}`);
+  }
+  if (metadata.chapters?.length > 1) {
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    userParts.push(
+      `Chapitres de la vidéo (début en secondes — titre) :\n${metadata.chapters
+        .map((c) => `${c.start} (${fmt(c.start)}) — ${c.title}`)
+        .join('\n')}\n(Sert uniquement à remplir source_chapter_start, voir sa description.)`,
+    );
   }
   if (hasTranscript) {
     userParts.push(`Transcription parlée :\n${transcript}`);
