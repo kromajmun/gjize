@@ -5,6 +5,7 @@ import {
   Easing,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +16,7 @@ import {
   View,
 } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ChatMessage, Ingredient, Recipe, RecipeProposal } from '../lib/api';
 import { formatIngredient } from '../lib/recipes';
 import { colors, fonts, focusRing, radii, spacing } from '../lib/theme';
@@ -72,6 +74,8 @@ export function RecipeChat({
     setDraft('');
   }, [recipe.id]);
 
+  const insets = useSafeAreaInsets();
+  const fullScreen = viewportWidth < 520;
   const close = () => setOpened(false);
 
   // Échap ferme le chat (web).
@@ -84,7 +88,7 @@ export function RecipeChat({
 
   // Panneau posé au-dessus du bouton, sans voile : la fiche reste utilisable
   // et défilable derrière. Le parent place le bouton à `right` du bord de l'écran.
-  const panelWidth = viewportWidth < 520 ? viewportWidth - 2 * right : Math.min(PANEL_MAX_WIDTH, viewportWidth - 2 * right);
+  const panelWidth = Math.min(PANEL_MAX_WIDTH, viewportWidth - 2 * right);
   const panelHeight = Math.max(280, Math.min(PANEL_MAX_HEIGHT, viewportHeight - bottom - FAB_SIZE - PANEL_GAP - spacing.xl));
 
   const send = async (text: string) => {
@@ -137,13 +141,14 @@ export function RecipeChat({
     }
   };
 
-  return (
-    <>
-      <FloatingCatButton active={opened} onPress={() => setOpened((v) => !v)} />
-        {opened && (
+  const panel = (
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={[styles.panel, { width: panelWidth, height: panelHeight }]}
+            style={
+              fullScreen
+                ? [styles.fullScreen, { paddingTop: insets.top, paddingBottom: insets.bottom }]
+                : [styles.panel, { width: panelWidth, height: panelHeight }]
+            }
           >
             <View style={styles.header}>
               <Image source={ROBOT_CAT} style={styles.headerCat} accessibilityElementsHidden />
@@ -241,7 +246,24 @@ export function RecipeChat({
               </Pressable>
             </View>
           </KeyboardAvoidingView>
-        )}
+  );
+
+  // Téléphone : le chat prend tout l'écran (le bouton est caché dessous) ;
+  // ailleurs, panneau posé au-dessus du bouton, la fiche reste défilable.
+  if (fullScreen) {
+    return (
+      <>
+        <FloatingCatButton active={opened} onPress={() => setOpened(true)} />
+        <Modal visible={opened} animationType="slide" onRequestClose={close}>
+          {panel}
+        </Modal>
+      </>
+    );
+  }
+  return (
+    <>
+      <FloatingCatButton active={opened} onPress={() => setOpened((v) => !v)} />
+      {opened && panel}
     </>
   );
 }
@@ -480,6 +502,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   roundTooltipText: { color: colors.onAccent, fontFamily: fonts.semibold, fontSize: 12, whiteSpace: 'nowrap' } as object,
+  fullScreen: { flex: 1, backgroundColor: colors.bg },
   panel: {
     position: 'absolute',
     right: 0,
