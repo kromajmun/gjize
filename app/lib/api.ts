@@ -177,6 +177,18 @@ export type NutritionFacts = {
   lines: { name: string; ciqual_code: string | null; ciqual_name: string | null; grams: number }[];
 };
 
+/** Message du chat « Discuter avec Claude » de la fiche recette. */
+export type ChatMessage = { role: 'user' | 'assistant'; content: string };
+
+/** Modification proposée par Claude (champs absents = inchangés). */
+export type RecipeProposal = {
+  summary: string;
+  title?: string;
+  servings?: number;
+  ingredients?: Ingredient[];
+  steps?: string[];
+};
+
 export type RecipeComment = {
   id: string;
   recipe_id: string;
@@ -317,6 +329,18 @@ export const api = {
     request<{ nutrition_facts: NutritionFacts | null }>(`/recipes/${id}/nutrition`, { method: 'POST' }).then(
       (r) => r.nutrition_facts,
     ),
+
+  chatAboutRecipe: (recipeId: string, messages: ChatMessage[]) =>
+    request<{ reply: string; proposal: RecipeProposal | null }>(`/recipes/${recipeId}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ messages }),
+    }),
+
+  applyRecipeChanges: (recipeId: string, changes: Omit<RecipeProposal, 'summary'>) =>
+    request<{ recipe: Recipe }>(`/recipes/${recipeId}/apply-changes`, {
+      method: 'POST',
+      body: JSON.stringify(changes),
+    }).then((r) => r.recipe),
 
   listComments: (recipeId: string) =>
     request<{ comments: RecipeComment[] }>(`/recipes/${recipeId}/comments`).then((r) => r.comments),

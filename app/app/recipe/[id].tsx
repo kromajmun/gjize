@@ -62,6 +62,7 @@ import { SourceAuthorChip } from '../../components/SourceAuthorChip';
 import { RecipePhotoHeader } from '../../components/RecipePhotoHeader';
 import { NOTES_ALONE_TITLE_OFFSET, RecipeComments } from '../../components/RecipeComments';
 import { NutritionCard } from '../../components/NutritionCard';
+import { RecipeChat } from '../../components/RecipeChat';
 import {
   airFryerEquivalent,
   formatDuration,
@@ -77,6 +78,8 @@ import { enterWebFullscreen } from '../../lib/fullscreen';
 const catRamenCook = require('../../assets/images/cat-chef-cook.png');
 const COOK_CAT_RATIO = 475 / 600;
 const COOK_CAT_WIDTH = 84;
+const CONTENT_MAX_WIDTH = 720;
+const CHAT_FAB_BOTTOM = spacing.xl;
 
 const MEAL_TYPE_LABEL: Record<MealType, string> = {
   plat: 'Plat',
@@ -109,6 +112,8 @@ export default function RecipeScreen() {
   // Sur téléphone, les temps passent en cartes compactes, 3 par ligne.
   const { width: windowWidth } = useWindowDimensions();
   const compactStats = windowWidth < 520;
+  // Bouton du chat Claude : coin bas droit de la page.
+  const chatFabRight = compactStats ? spacing.lg : spacing.xl;
   // Assez large pour poser la photo en colonne à côté du titre plutôt qu'au-dessus.
   const wideHeader = windowWidth >= 640;
   const params = useLocalSearchParams<{
@@ -677,6 +682,10 @@ export default function RecipeScreen() {
 
         </View>
       </ScrollView>
+      {/* Chat Claude : bouton fixe en bas à droite de la page, qui reste là au défilement. */}
+      <View style={[styles.chatFab, { right: chatFabRight }]} pointerEvents="box-none">
+        <RecipeChat recipe={recipe} right={chatFabRight} bottom={CHAT_FAB_BOTTOM} onFeedback={setToast} />
+      </View>
       {toast && (
         <View style={styles.toast} pointerEvents="none">
           <Text style={styles.toastText}>{toast}</Text>
@@ -1131,9 +1140,10 @@ const styles = StyleSheet.create({
   errorTitle: { fontSize: 18, fontFamily: fonts.semibold, color: colors.text },
   errorText: { fontFamily: fonts.regular, fontSize: 14, color: colors.textMuted, textAlign: 'center' },
   content: {
-    paddingBottom: spacing.xxl,
+    // Place sous le dernier bloc pour le bouton flottant du chat.
+    paddingBottom: spacing.xxl + 72,
     width: '100%',
-    maxWidth: 720,
+    maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
   // 4:5 : les vidéos de recettes sont verticales, le plat reste entier au centre.
@@ -1411,9 +1421,11 @@ const styles = StyleSheet.create({
   cookButtonSubtitle: { fontFamily: fonts.medium, fontSize: 13, color: colors.accentMuted, marginTop: 1 },
   cookButtonArrow: { fontFamily: fonts.display, fontSize: 22, color: colors.onAccent },
   stepsEmpty: { fontFamily: fonts.regular, fontSize: 15, color: colors.textMuted, lineHeight: 22, fontStyle: 'italic' },
+  chatFab: { position: 'absolute', bottom: CHAT_FAB_BOTTOM, zIndex: 20 },
   toast: {
     position: 'absolute',
-    bottom: spacing.xl,
+    // Au-dessus du bouton flottant du chat.
+    bottom: spacing.xl + 76,
     alignSelf: 'center',
     maxWidth: '90%',
     backgroundColor: colors.text,

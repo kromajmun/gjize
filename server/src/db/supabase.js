@@ -745,6 +745,61 @@ export async function updateRecipe(id, { status, mealType, seasons, diets, isFav
 }
 
 /**
+ * Enregistre une modification de la recette proposée par le chat Claude :
+ * titre, portions, ingrédients et/ou étapes (champs absents = inchangés).
+ * Quand les ingrédients changent, le catalogue normalisé (recipe_ingredients)
+ * est reconstruit pour que la recherche par ingrédient reste juste.
+ */
+export async function applyRecipeChanges(id, { title, servings, ingredients, steps } = {}) {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  const patch = { updated_at: new Date().toISOString() };
+  if (title !== undefined) {
+    if (typeof title !== 'string' || !title.trim()) throw new Error('title invalide (texte non vide attendu).');
+    patch.title = title.trim().slice(0, 200);
+  }
+  if (servings !== undefined) {
+    if (!Number.isInteger(servings) || servings <= 0 || servings > 100) {
+      throw new Error('servings invalide (entier entre 1 et 100 attendu).');
+    }
+    patch.servings = servings;
+  }
+  if (ingredients !== undefined) {
+    if (!Array.isArray(ingredients) || !ingredients.length || ingredients.some((i) => !i?.name)) {
+      throw new Error('ingredients invalide (liste non vide d\'objets { name, canonical_name, quantity, unit }).');
+    }
+    patch.ingredients = ingredients.map((i) => {
+      const ing = {
+        name: String(i.name).trim(),
+        canonical_name: String(i.canonical_name || i.name).trim().toLowerCase(),
+        quantity: typeof i.quantity === 'number' && Number.isFinite(i.quantity) ? i.quantity : null,
+      };
+      if (typeof i.unit === 'string' && i.unit.trim()) ing.unit = i.unit.trim();
+      return ing;
+    });
+  }
+  if (steps !== undefined) {
+    if (!Array.isArray(steps) || !steps.length || steps.some((st) => typeof st !== 'string' || !st.trim())) {
+      throw new Error('steps invalide (liste non vide de textes attendue).');
+    }
+    patch.steps = steps.map((st) => st.trim());
+  }
+  if (Object.keys(patch).length === 1) throw new Error('Aucune modification à enregistrer.');
+
+  const { data, error } = await supabase.from('recipes').update(patch).eq('id', id).select('id').maybeSingle();
+  if (error) throw new Error(`Erreur Supabase : ${error.message}`);
+  if (!data) return null;
+
+  if (patch.ingredients) {
+    const { error: delError } = await supabase.from('recipe_ingredients').delete().eq('recipe_id', id);
+    if (delError) throw new Error(`Erreur recipe_ingredients delete : ${delError.message}`);
+    await linkRecipeIngredients(supabase, id, patch.ingredients);
+  }
+  return getRecipeById(id);
+}
+
+/**
  * Télécharge une miniature depuis son URL d'origine (CDN YouTube/Instagram) et
  * la ré-upload dans Supabase Storage. Retourne l'URL publique stable, ou null
  * si l'opération échoue (auquel cas l'appelant garde l'URL originale).

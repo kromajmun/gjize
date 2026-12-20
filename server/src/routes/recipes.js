@@ -7,8 +7,10 @@ import {
   listRecipeComments,
   createRecipeComment,
   deleteRecipeComment,
+  applyRecipeChanges,
 } from '../db/supabase.js';
 import { refreshRecipeNutrition } from '../pipeline/nutrition.js';
+import { chatAboutRecipe } from '../pipeline/chat.js';
 
 export const recipesRouter = Router();
 
@@ -70,6 +72,44 @@ recipesRouter.delete('/recipes/:id', async (req, res) => {
   } catch (err) {
     console.error('[recipes] delete :', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Chat Claude ---------------------------------------------------------------
+
+// POST /recipes/:id/chat { messages: [{ role: 'user' | 'assistant', content }] }
+// → { reply, proposal } — proposal : modification à enregistrer, ou null.
+recipesRouter.post('/recipes/:id/chat', async (req, res) => {
+  try {
+    const recipe = await getRecipeById(req.params.id);
+    if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+    const result = await chatAboutRecipe(recipe, req.body?.messages);
+    res.json(result);
+  } catch (err) {
+    console.error('[recipes] chat :', err);
+    res.status(err.status ? 502 : 400).json({ error: err.status ? 'Claude ne répond pas, réessaie dans un instant.' : err.message });
+  }
+});
+
+// POST /recipes/:id/apply-changes { title?, servings?, ingredients?, steps? }
+// Enregistre une proposition du chat, puis recalcule la nutrition si besoin.
+recipesRouter.post('/recipes/:id/apply-changes', async (req, res) => {
+  try {
+    const { title, servings, ingredients, steps } = req.body ?? {};
+    let recipe = await applyRecipeChanges(req.params.id, { title, servings, ingredients, steps });
+    if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+    if (ingredients !== undefined || servings !== undefined) {
+      try {
+        recipe.nutrition_facts = await refreshRecipeNutrition(recipe);
+      } catch (nutritionErr) {
+        // La modification est enregistrée : seule la nutrition reste à l'ancienne valeur.
+        console.warn(`[recipes] apply-changes nutrition : ${nutritionErr.message}`);
+      }
+    }
+    res.json({ recipe });
+  } catch (err) {
+    console.error('[recipes] apply-changes :', err);
+    res.status(400).json({ error: err.message });
   }
 });
 

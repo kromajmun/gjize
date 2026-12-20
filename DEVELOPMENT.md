@@ -29,6 +29,7 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Mode cuisine (une étape à la fois, écran allumé via expo-keep-awake, minuteurs d'un tap, ingrédients de l'étape, lecture à voix haute via expo-speech) | ✅ V2.5 — route `cuisine/[id]` |
 | Liste de courses depuis le planning (rayons par règles, quantités fusionnées, portions par repas, cases cochées) | ✅ V2.6 — route `courses`, table `shopping_items` |
 | Liste de courses : glisser un article vers un autre rayon (mémorisé pour l'ingrédient), rayons repliés une fois cochés, ajouts dans « Autres », lien Drive Leclerc | ✅ V2.7 — colonnes `ingredients.aisle`, `shopping_items.aisle` |
+| Chat « Clawde » sur la fiche recette (bouton chat robot flottant, questions + modifications proposées par Claude Haiku 5.5, enregistrées en un clic ; ~0,001 $ / message) | ✅ V2.8 — routes `POST /recipes/:id/chat` et `/apply-changes` |
 | Test sur Instagram | ⏳ |
 
 ---

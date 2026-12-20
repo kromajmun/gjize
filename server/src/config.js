@@ -39,5 +39,7 @@ export const config = {
   anthropicModel: 'claude-sonnet-4-6',
   // Tâches simples et répétées (rattachement CIQUAL) : modèle moins cher.
   anthropicNutritionModel: 'claude-haiku-5-5',
+  // Chat « Discuter avec Claude » sur la fiche recette.
+  anthropicChatModel: 'claude-haiku-5-5',
   whisperModel: 'whisper-1',
 };
