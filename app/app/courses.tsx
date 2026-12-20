@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ShoppingAisle, ShoppingItem, ShoppingList, ShoppingMeal } from '../lib/api';
-import { fromISODate, MONTHS, startOfWeek, today, toISODate, WEEKDAYS_SHORT, weekdayIndex } from '../lib/dates';
+import { fromISODate, MONTHS, today, toISODate, WEEKDAYS_SHORT, weekdayIndex } from '../lib/dates';
 import { SLOT_LABEL } from '../lib/mealPlans';
 import {
   leclercSearchUrl,
@@ -76,18 +76,21 @@ function periodShort(from: string, to: string) {
   return `${shortDay(from)} – ${shortDay(to)} ${abbr}`;
 }
 
-/** Semaine par défaut si l'écran est ouvert sans paramètre (lien direct). */
+/** Sans paramètre (lien direct, rechargement) : les 7 prochains jours. */
 function defaultParams() {
-  const now = today();
-  return { week: toISODate(startOfWeek(now)), from: toISODate(now) };
+  const now = toISODate(today());
+  return { week: now, from: now };
 }
 
 export default function ShoppingListScreen() {
   const params = useLocalSearchParams<{ week?: string; from?: string }>();
   const router = useRouter();
   const fallback = defaultParams();
-  const week = params.week ?? fallback.week;
-  const from = params.from ?? (params.week ? params.week : fallback.from);
+  // Une liste ouverte un jour précédent (onglet resté ouvert, lien partagé)
+  // est recalée sur les 7 prochains jours.
+  const stale = !params.week || params.week < fallback.week;
+  const week = stale ? fallback.week : params.week!;
+  const from = stale ? fallback.from : params.from ?? week;
 
   const { data, isLoading, error, refetch } = useShoppingList(week, from);
   useScreenAwake();

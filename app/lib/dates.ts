@@ -8,6 +8,11 @@ export const MONTHS = [
   'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
 ];
 
+export const MONTHS_SHORT = [
+  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+];
+
 export function toISODate(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -67,7 +72,7 @@ export function formatWeekRange(start: Date): string {
   if (start.getMonth() === end.getMonth()) {
     return `${start.getDate()} – ${end.getDate()} ${MONTHS[end.getMonth()]}`;
   }
-  return `${start.getDate()} ${MONTHS[start.getMonth()].slice(0, 4)}. – ${end.getDate()} ${MONTHS[end.getMonth()].slice(0, 4)}.`;
+  return `${start.getDate()} ${MONTHS_SHORT[start.getMonth()]} – ${end.getDate()} ${MONTHS_SHORT[end.getMonth()]}`;
 }
 
 export function formatMonth(d: Date): string {

@@ -22,9 +22,10 @@ function addDaysISO(iso, n) {
   return d.toISOString().slice(0, 10);
 }
 
-// GET /shopping-list?week=YYYY-MM-DD(lundi)&from=YYYY-MM-DD
-// La liste couvre `from` → dimanche de la semaine (`from` = aujourd'hui côté
-// app, pour ne pas racheter les repas passés ; par défaut le lundi).
+// GET /shopping-list?week=YYYY-MM-DD(1er jour)&from=YYYY-MM-DD
+// La liste couvre `from` → week + 6 jours. L'app envoie week = from =
+// aujourd'hui : les 7 prochains jours. Les cases cochées sont rangées par
+// `week`, et relues sur les 7 derniers jours pour survivre au changement de jour.
 shoppingRouter.get('/shopping-list', async (req, res) => {
   try {
     const week = String(req.query.week ?? '');

@@ -20,7 +20,6 @@ import {
   monthGrid,
   relativeDayLabel,
   startOfMonth,
-  startOfWeek,
   today,
   toISODate,
   WEEKDAYS_SHORT,
@@ -33,7 +32,7 @@ import {
   useDeleteMealPlan,
   useMealPlans,
 } from '../../lib/mealPlans';
-import { shoppingHref } from '../../lib/shopping';
+import { nextSevenDays, shoppingHref } from '../../lib/shopping';
 import { RecipePickerModal } from '../../components/RecipePickerModal';
 import { PotIcon } from '../../components/Icons';
 import { colors, radii, spacing, fonts, shadows } from '../../lib/theme';
@@ -59,11 +58,17 @@ export default function PlanningScreen() {
   const [selectedDay, setSelectedDay] = useState<Date>(now);
   const [picker, setPicker] = useState<{ date: Date; slot: MealSlot } | null>(null);
 
-  const setView = (v: View_) => { persisted.view = v; _setView(v); };
+  const setView = (v: View_) => {
+    persisted.view = v;
+    _setView(v);
+    // La vue « 7 jours » repart toujours d'aujourd'hui.
+    if (v === 'week') setAnchor(now);
+  };
   const setAnchor = (d: Date) => { persisted.anchor = toISODate(d); _setAnchor(d); };
 
-  // Période affichée : semaine (lun → dim) ou grille du mois (6 semaines).
-  const weekStart = startOfWeek(anchor);
+  // Période affichée : 7 jours glissants à partir d'anchor (aujourd'hui par
+  // défaut) ou grille du mois (6 semaines).
+  const weekStart = anchor;
   const grid = useMemo(() => monthGrid(anchor), [anchor]);
   const rangeFrom = view === 'week' ? weekStart : grid[0];
   const rangeTo = view === 'week' ? addDays(weekStart, 6) : grid[grid.length - 1];
@@ -72,6 +77,10 @@ export default function PlanningScreen() {
   // Aujourd'hui peut sortir de la période affichée : requête dédiée (cache partagé).
   const todayIso = toISODate(now);
   const { data: todayData } = useMealPlans(todayIso, todayIso);
+  // La liste de courses porte toujours sur les 7 prochains jours.
+  const shoppingRange = nextSevenDays();
+  const { data: shoppingPlans } = useMealPlans(shoppingRange.from, shoppingRange.to);
+  const shoppingCount = shoppingPlans?.length ?? 0;
   const byDay = groupByDay(data);
   const todayPlans = groupByDay(todayData)[todayIso];
 
@@ -84,11 +93,16 @@ export default function PlanningScreen() {
   const shift = (dir: -1 | 1) =>
     setAnchor(view === 'week' ? addDays(anchor, 7 * dir) : addMonths(anchor, dir));
 
-  const periodLabel = view === 'week' ? formatWeekRange(weekStart) : formatMonth(anchor);
   const showingCurrent =
     view === 'week'
-      ? isSameDay(weekStart, startOfWeek(now))
+      ? isSameDay(weekStart, now)
       : isSameDay(startOfMonth(anchor), startOfMonth(now));
+  const periodLabel =
+    view === 'week'
+      ? showingCurrent
+        ? 'Les 7 prochains jours'
+        : formatWeekRange(weekStart)
+      : formatMonth(anchor);
 
   const plannedThisPeriod = data?.length ?? 0;
 
@@ -178,11 +192,11 @@ export default function PlanningScreen() {
           </Pressable>
         </View>
 
-        {view === 'week' && plannedThisPeriod > 0 && (
+        {shoppingCount > 0 && (
           <Pressable
-            onPress={() => router.push(shoppingHref(weekStart))}
+            onPress={() => router.push(shoppingHref())}
             accessibilityRole="button"
-            accessibilityLabel="Ouvrir la liste de courses de la semaine"
+            accessibilityLabel="Ouvrir la liste de courses des 7 prochains jours"
             style={({ pressed }) => [styles.shoppingCta, pressed && styles.shoppingCtaPressed]}
           >
             {/* Le chat au caddie dépasse du bouton, comme sur « On mange quoi ? » */}
@@ -190,7 +204,7 @@ export default function PlanningScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.shoppingTitle}>Liste de courses</Text>
               <Text style={styles.shoppingSubtitle}>
-                {plannedThisPeriod} repas, rangés par rayon
+                {shoppingCount} repas sur les 7 prochains jours, rangés par rayon
               </Text>
             </View>
             <Text style={styles.shoppingArrow}>→</Text>

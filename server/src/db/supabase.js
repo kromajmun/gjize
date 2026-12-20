@@ -1021,18 +1021,40 @@ function assertWeek(weekStart) {
   if (!DATE_RE.test(weekStart ?? '')) throw new Error('week attendu au format YYYY-MM-DD.');
 }
 
-/** État sauvegardé de la liste d'une semaine (cases cochées + ajouts manuels). */
-export async function listShoppingItems(weekStart) {
+/**
+ * État sauvegardé de la liste (cases cochées + ajouts manuels).
+ *
+ * La liste glisse d'un jour à l'autre (aujourd'hui + 6 jours) et chaque
+ * ouverture écrit sous la date du jour. Pour que les cases restent cochées
+ * le lendemain, on relit aussi les listes des `lookbackDays` jours précédents :
+ *  - case d'ingrédient : la valeur la plus récente l'emporte ;
+ *  - article ajouté à la main : repris tel quel (il garde sa ligne d'origine).
+ */
+export async function listShoppingItems(weekStart, { lookbackDays = 6 } = {}) {
   const supabase = getSupabase();
   if (!supabase) return [];
   assertWeek(weekStart);
 
+  const since = new Date(`${weekStart}T00:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - lookbackDays);
+
   const { data, error } = await supabase
     .from('shopping_items')
     .select(SHOPPING_ITEM_SELECT)
-    .eq('week_start', weekStart);
+    .gte('week_start', since.toISOString().slice(0, 10))
+    .lte('week_start', weekStart)
+    .order('week_start', { ascending: true });
   if (error) throw new Error(`Erreur Supabase : ${error.message}`);
-  return data ?? [];
+
+  // Une seule ligne par ingrédient : la plus récente (tri croissant → la
+  // dernière écrase les précédentes).
+  const latestByKey = new Map();
+  const extras = [];
+  for (const row of data ?? []) {
+    if (row.item_key) latestByKey.set(row.item_key, row);
+    else extras.push(row);
+  }
+  return [...latestByKey.values(), ...extras];
 }
 
 /** Coche ou décoche un ingrédient de la liste générée. */

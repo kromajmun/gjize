@@ -203,15 +203,18 @@ export function shoppingListText(list: ShoppingList, title: string): string {
 }
 
 /**
- * Lien vers la liste de la semaine qui commence `weekStart` (depuis le
- * planning). Semaine en cours : à partir d'aujourd'hui (on ne rachète pas les
- * repas passés) ; semaine passée ou future : toute la semaine.
+ * La liste de courses couvre toujours les 7 prochains jours : aujourd'hui
+ * → aujourd'hui + 6, quelle que soit la période affichée dans le planning.
  */
-export function shoppingHref(weekStart: Date) {
-  const now = today();
-  const end = addDays(weekStart, 6);
-  const from = now >= weekStart && now <= end ? now : weekStart;
-  return { pathname: '/courses' as const, params: { week: toISODate(weekStart), from: toISODate(from) } };
+export function nextSevenDays() {
+  const from = today();
+  return { from: toISODate(from), to: toISODate(addDays(from, 6)) };
+}
+
+/** Lien vers la liste de courses des 7 prochains jours. */
+export function shoppingHref() {
+  const { from } = nextSevenDays();
+  return { pathname: '/courses' as const, params: { week: from, from } };
 }
 
 /**
