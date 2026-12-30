@@ -16,6 +16,7 @@ import {
 import { api, RecipeSummary } from '../../lib/api';
 import { currentSeason, formatDuration, shuffle, totalMinutesOf } from '../../lib/recipes';
 import { SEASON_LABELS } from '../../lib/seasons';
+import { ImportFab } from '../../components/ImportFab';
 import { SeasonHero } from '../../components/SeasonHero';
 import { ClockIcon, HeartIcon, PotIcon } from '../../components/Icons';
 import { colors, fonts, radii, shadows, spacing } from '../../lib/theme';
@@ -146,14 +147,16 @@ export default function HomeScreen() {
   );
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[styles.content, wide && styles.contentWide]}
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={onRefresh} tintColor={colors.accent} />}
-    >
-      {main}
-      {sidebar}
-    </ScrollView>
+    <View style={styles.container}>
+      <ScrollView
+        contentContainerStyle={[styles.content, wide && styles.contentWide]}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={onRefresh} tintColor={colors.accent} />}
+      >
+        {main}
+        {sidebar}
+      </ScrollView>
+      <ImportFab onPress={() => router.push('/import')} />
+    </View>
   );
 }
 
@@ -301,10 +304,11 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDTH,
     alignSelf: 'center',
     padding: spacing.lg,
-    paddingBottom: spacing.xxl,
+    // Place sous le dernier bloc pour le bouton flottant d'import.
+    paddingBottom: 96,
     gap: spacing.xl,
   },
-  contentWide: { flexDirection: 'row', alignItems: 'flex-start', padding: spacing.xl },
+  contentWide: { flexDirection: 'row', alignItems: 'flex-start', padding: spacing.xl, paddingBottom: 96 },
   main: { flex: 1, minWidth: 0 },
   error: { color: colors.danger, fontFamily: fonts.medium, marginBottom: spacing.md },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
