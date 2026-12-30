@@ -117,7 +117,7 @@ importRouter.post('/import-recipe', async (req, res) => {
       } else {
         console.log(`[import] téléchargé (${audioFiles.length} chunk${audioFiles.length > 1 ? 's' : ''})`);
         console.log('[import] transcription Whisper…');
-        transcript = await transcribeAudio(audioFiles, metadata);
+        transcript = await transcribeAudio(audioFiles);
         console.log(`[import] transcrit (${transcript.length} caractères)`);
       }
 
