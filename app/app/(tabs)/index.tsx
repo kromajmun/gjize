@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { api, RecipeSummary } from '../../lib/api';
+import { getPendingImport } from '../../lib/pendingImport';
 import { currentSeason, formatDuration, shuffle, totalMinutesOf } from '../../lib/recipes';
 import { SEASON_LABELS } from '../../lib/seasons';
 import { ImportFab } from '../../components/ImportFab';
@@ -40,6 +41,13 @@ export default function HomeScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_BREAKPOINT;
+
+  // Appli relancée pendant un import : on rouvre l'écran d'import, qui le reprend.
+  useEffect(() => {
+    if (getPendingImport()) router.push('/import');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ['recipes'],
     queryFn: api.listRecipes,

@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from '../lib/api';
+import { clearPendingImport, createImport, getPendingImport, runImport } from '../lib/pendingImport';
 import { CatRain } from '../components/CatRain';
 import { DotWaveLoader } from '../components/DotWaveLoader';
 import { CloseIcon, ExternalLinkIcon, GlobeIcon, InstagramLogo, YouTubeLogo } from '../components/Icons';
@@ -130,7 +130,7 @@ export default function ImportScreen() {
   const window = useWindowDimensions();
 
   const mutation = useMutation({
-    mutationFn: api.importRecipe,
+    mutationFn: runImport,
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['recipes'] });
       if (data.saved_id) {
@@ -150,6 +150,16 @@ export default function ImportScreen() {
       }
     },
   });
+
+  // Page rechargée pendant un import : on le reprend.
+  useEffect(() => {
+    const pendingImport = demoUrl ? null : getPendingImport();
+    if (!pendingImport) return;
+    setUrl(pendingImport.url);
+    setNotes(pendingImport.notes ?? '');
+    mutation.mutate(pendingImport);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const trimmedUrl = url.trim();
   const trimmedNotes = notes.trim();
@@ -173,6 +183,7 @@ export default function ImportScreen() {
   // Pendant l'import, on ne ferme pas la modale par mégarde.
   const close = () => {
     if (mutation.isPending) return;
+    clearPendingImport();
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
@@ -274,7 +285,7 @@ export default function ImportScreen() {
             </View>
           ) : (
             <Pressable
-              onPress={() => mutation.mutate({ url: trimmedUrl, notes: trimmedNotes || undefined })}
+              onPress={() => mutation.mutate(createImport(trimmedUrl, trimmedNotes || undefined))}
               disabled={!isValidUrl}
               style={({ pressed }) => [
                 styles.button,

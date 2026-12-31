@@ -16,6 +16,13 @@ export const importRouter = Router();
 // ne voit pas une recette pas encore sauvegardée.
 const inFlight = new Map();
 
+// Imports lancés par l'app, par identifiant (importId) : en cours ou terminés
+// depuis peu. Si la connexion coupe (changement d'appli, écran verrouillé),
+// l'app renvoie la même demande et reçoit le résultat du premier import, avec
+// ou sans notes. En mémoire : perdu si le serveur redémarre.
+const jobs = new Map();
+const JOB_TTL_MS = 2 * 60 * 60 * 1000; // > délai de reprise côté app (1 h)
+
 /** Lien YouTube qui démarre à `seconds` (remplace un éventuel t= existant). */
 function withTimecode(url, seconds) {
   try {
@@ -28,15 +35,34 @@ function withTimecode(url, seconds) {
 }
 
 importRouter.post('/import-recipe', async (req, res) => {
-  const { url, userId, notes } = req.body ?? {};
+  const { importId } = req.body ?? {};
+  const id = typeof importId === 'string' && importId.length <= 64 ? importId : null;
 
+  let job = id ? jobs.get(id) : null;
+  if (job) {
+    console.log('[import] reprise d\'un import déjà lancé');
+  } else {
+    job = runImport(req.body ?? {});
+    if (id) {
+      jobs.set(id, job);
+      const forget = () => setTimeout(() => jobs.delete(id), JOB_TTL_MS).unref();
+      job.then(forget, forget);
+    }
+  }
+
+  const { status, body } = await job;
+  return res.status(status).json(body);
+});
+
+/** Import complet. Renvoie la réponse HTTP à envoyer : { status, body }. */
+async function runImport({ url, userId, notes }) {
   if (!url || typeof url !== 'string') {
-    return res.status(400).json({ error: 'Le champ "url" est requis (string).' });
+    return { status: 400, body: { error: 'Le champ "url" est requis (string).' } };
   }
 
   const platform = detectPlatform(url);
   if (platform === 'unknown') {
-    return res.status(400).json({ error: 'URL invalide (http/https attendu).' });
+    return { status: 400, body: { error: 'URL invalide (http/https attendu).' } };
   }
 
   // Notes libres optionnelles, capées à 2000 caractères pour limiter le bruit
@@ -46,6 +72,7 @@ importRouter.post('/import-recipe', async (req, res) => {
   const notesArg = trimmedNotes || null;
 
   const key = sourceKey(url)?.key;
+  let release = null;
   if (key) {
     while (inFlight.has(key)) {
       console.log('[import] même lien déjà en cours d\'import — on attend sa fin');
@@ -53,31 +80,26 @@ importRouter.post('/import-recipe', async (req, res) => {
     }
     // Pas d'await entre la fin de l'attente et l'enregistrement : aucun
     // autre import du même lien ne peut se glisser entre les deux.
-    let release;
     inFlight.set(key, new Promise((resolve) => (release = resolve)));
-    res.on('close', () => {
-      inFlight.delete(key);
-      release();
-    });
-  }
-
-  // Lien déjà importé (même sous une autre forme) : on renvoie la recette
-  // existante plutôt que d'en créer un doublon et de repayer Whisper / Claude.
-  // Sauf avec des notes : elles servent notamment à importer une autre recette
-  // d'une vidéo qui en contient plusieurs.
-  // Best-effort : si la recherche échoue, on importe normalement.
-  try {
-    const existing = notesArg ? null : await findRecipeBySourceUrl(url);
-    if (existing) {
-      console.log(`[import] déjà importée : "${existing.title}" (${existing.id}) — pas de nouvel import`);
-      return res.json({ recipe: existing, saved_id: existing.id, already_imported: true });
-    }
-  } catch (e) {
-    console.warn(`[import] recherche de doublon échouée : ${e.message}`);
   }
 
   let cleanup = null;
   try {
+    // Lien déjà importé (même sous une autre forme) : on renvoie la recette
+    // existante plutôt que d'en créer un doublon et de repayer Whisper / Claude.
+    // Sauf avec des notes : elles servent notamment à importer une autre recette
+    // d'une vidéo qui en contient plusieurs.
+    // Best-effort : si la recherche échoue, on importe normalement.
+    try {
+      const existing = notesArg ? null : await findRecipeBySourceUrl(url);
+      if (existing) {
+        console.log(`[import] déjà importée : "${existing.title}" (${existing.id}) — pas de nouvel import`);
+        return { status: 200, body: { recipe: existing, saved_id: existing.id, already_imported: true } };
+      }
+    } catch (e) {
+      console.warn(`[import] recherche de doublon échouée : ${e.message}`);
+    }
+
     let recipe;
     let metadata;
     let transcript = null;
@@ -158,10 +180,13 @@ importRouter.post('/import-recipe', async (req, res) => {
         reason =
           "Ce média n'a pas de piste audio (photo, carrousel ou vidéo muette) et sa description ne contient pas de recette exploitable. Ajoute la recette dans les notes pour l'importer quand même.";
       }
-      return res.status(422).json({
-        error: reason,
-        transcript_excerpt: transcript ? transcript.slice(0, 200) : undefined,
-      });
+      return {
+        status: 422,
+        body: {
+          error: reason,
+          transcript_excerpt: transcript ? transcript.slice(0, 200) : undefined,
+        },
+      };
     }
 
     const thumbnailCandidates = metadata.thumbnailUrls?.length
@@ -218,24 +243,34 @@ importRouter.post('/import-recipe', async (req, res) => {
     }
 
     console.log('[import] terminé ✓');
-    return res.json({
-      recipe: {
-        ...recipe,
-        source_url: sourceUrl,
-        source_platform: platform,
-        thumbnail_url: stableThumbnailUrl,
-        // status est appliqué côté DB (défaut 'to_test'), on le renvoie pour cohérence UI.
-        status: saved?.status ?? 'to_test',
-        nutrition_facts: nutritionFacts,
+    return {
+      status: 200,
+      body: {
+        recipe: {
+          ...recipe,
+          source_url: sourceUrl,
+          source_platform: platform,
+          thumbnail_url: stableThumbnailUrl,
+          // status est appliqué côté DB (défaut 'to_test'), on le renvoie pour cohérence UI.
+          status: saved?.status ?? 'to_test',
+          nutrition_facts: nutritionFacts,
+        },
+        saved_id: saved?.id ?? null,
       },
-      saved_id: saved?.id ?? null,
-    });
+    };
   } catch (err) {
     console.error('[import] erreur :', err);
-    return res.status(500).json({ error: err.message ?? 'Erreur interne.' });
+    return { status: 500, body: { error: err.message ?? 'Erreur interne.' } };
   } finally {
+    // Libéré à la fin réelle du traitement, pas à la fermeture de la connexion :
+    // si le client coupe (écran verrouillé, réseau, refresh), l'import continue
+    // côté serveur et un second essai doit encore l'attendre.
+    if (release) {
+      inFlight.delete(key);
+      release();
+    }
     if (cleanup) {
       cleanup().catch((e) => console.warn('[import] cleanup échec :', e.message));
     }
   }
-});
+}

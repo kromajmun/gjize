@@ -310,10 +310,12 @@ export const api = {
   getRecipe: (id: string) =>
     request<{ recipe: Recipe }>(`/recipes/${id}`).then((r) => r.recipe),
 
-  importRecipe: (params: { url: string; notes?: string }) =>
+  // `importId` : renvoyer la même demande redonne le résultat du même import.
+  importRecipe: (params: { importId: string; url: string; notes?: string }, signal?: AbortSignal) =>
     request<ImportResponse>('/import-recipe', {
       method: 'POST',
       body: JSON.stringify(params),
+      signal,
     }),
 
   deleteRecipe: (id: string) =>

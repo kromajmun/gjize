@@ -258,6 +258,13 @@ Toutes les recettes ont `user_id = null`. Quand on ajoutera l'auth (Supabase mag
 - **Capé à 2000 caractères côté serveur** (`routes/import.js`) pour limiter le bruit dans le prompt. Si vide / absent, aucun bloc n'est ajouté au message — le cache prompt système reste hit.
 - **Body de `/import-recipe`** : `{ url, notes? }`. L'app envoie `notes` uniquement quand l'utilisateur a rempli le champ (`undefined` sinon).
 
+### Reprise d'un import après une coupure (2026-12-31)
+
+- **Problème** : changer d'appli ou verrouiller l'écran coupe la requête. L'app affichait « Échec de l'import » alors que le serveur continuait, et une relance créait un doublon (le verrou par lien était libéré à la fermeture de la connexion).
+- **Serveur** (`routes/import.js`) : le verrou par lien tient jusqu'à la fin réelle de l'import. Chaque import porte un `importId` créé par l'app ; une demande avec un `importId` connu reçoit le résultat du premier import (gardé 2 h en mémoire), avec ou sans notes.
+- **App** (`lib/pendingImport.ts`) : l'import en cours est mémorisé (localStorage sur le web). Au retour au premier plan ou après une erreur réseau, l'app renvoie la même demande ; après un rechargement (moins d'1 h), l'accueil rouvre l'écran d'import. Seule une vraie réponse d'erreur du serveur, ou ~1 min sans réseau au premier plan, affiche un échec.
+- **Limite** : si le serveur redémarre, l'`importId` est oublié et l'import repart de zéro (doublon possible seulement avec des notes, si la recette venait d'être enregistrée).
+
 ### Auto-évaluation de fidélité à l'import V1.5
 
 - **Quoi** : Claude renvoie à chaque import `fidelity` (`high` | `medium` | `low`) + `fidelity_comment` (1-2 phrases en français) qui décrit ce qu'il a inféré ou complété.
@@ -305,7 +312,7 @@ Couleurs définies dans `app/lib/theme.ts`. Volontairement pas le défaut "cream
 | Méthode | Route | Réponse |
 |---------|-------|---------|
 | `GET` | `/health` | `{ status, model, whisper, supabase_enabled }` |
-| `POST` | `/import-recipe` | `{ recipe, saved_id }` — body `{ url, notes? }` |
+| `POST` | `/import-recipe` | `{ recipe, saved_id }` — body `{ url, notes?, importId? }` |
 | `GET` | `/recipes` | `{ recipes: [...] }` — liste antéchronologique |
 | `GET` | `/recipes/:id` | `{ recipe }` — recette complète + ingredients/steps + recipe_ingredients (joint) |
 | `PATCH` | `/recipes/:id` | `{ recipe }` — body `{ status?, meal_type? }` (partiel) |
