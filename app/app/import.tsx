@@ -106,6 +106,20 @@ function SourceLink({ url }: { url: string }) {
   );
 }
 
+type SharedParams = { url?: string | string[]; text?: string | string[]; title?: string | string[] };
+
+/**
+ * Lien reçu du menu Partager (/import?url=…). Android met souvent le lien dans
+ * `text`, au milieu d'une phrase : on prend le premier lien trouvé.
+ */
+function sharedLink({ url, text, title }: SharedParams): string | null {
+  for (const value of [url, text, title].flat()) {
+    const link = value?.match(/https?:\/\/[^\s<>"]+/i)?.[0].replace(/[.,;:!?»]+$/, '');
+    if (link && ANY_HTTP_URL_RE.test(link)) return link;
+  }
+  return null;
+}
+
 // Mode démo (dev uniquement) : /import?demo=instagram|youtube|web affiche la
 // modale « en cours d'import » sans appeler le serveur, pour travailler le
 // design sans payer d'import ni ajouter de fausse recette en base.
@@ -116,9 +130,11 @@ const DEMO_URLS: Record<string, string> = {
 };
 
 export default function ImportScreen() {
-  const { demo } = useLocalSearchParams<{ demo?: string }>();
+  const { demo, ...shared } = useLocalSearchParams<{ demo?: string } & SharedParams>();
   const demoUrl = __DEV__ && demo ? DEMO_URLS[demo] ?? DEMO_URLS.instagram : null;
-  const [url, setUrl] = useState(demoUrl ?? '');
+  // Lien partagé pas encore importé : l'import attend un appui sur le bouton.
+  const [sharedUrl, setSharedUrl] = useState(() => sharedLink(shared));
+  const [url, setUrl] = useState(demoUrl ?? sharedUrl ?? '');
   const [notes, setNotes] = useState('');
   const urlFocus = useFocus();
   const notesFocus = useFocus();
@@ -151,10 +167,12 @@ export default function ImportScreen() {
     },
   });
 
-  // Page rechargée pendant un import : on le reprend.
+  // Page rechargée pendant un import : on le reprend, sauf si un autre lien
+  // vient d'être partagé.
   useEffect(() => {
     const pendingImport = demoUrl ? null : getPendingImport();
-    if (!pendingImport) return;
+    if (!pendingImport || (sharedUrl && sharedUrl !== pendingImport.url)) return;
+    setSharedUrl(null);
     setUrl(pendingImport.url);
     setNotes(pendingImport.notes ?? '');
     mutation.mutate(pendingImport);
@@ -180,10 +198,18 @@ export default function ImportScreen() {
 
   const isValidUrl = ANY_HTTP_URL_RE.test(trimmedUrl);
 
+  const startImport = () => {
+    // Le lien partagé quitte l'adresse : recharger la page reprendra l'import.
+    if (sharedUrl) router.setParams({ url: undefined, text: undefined, title: undefined });
+    setSharedUrl(null);
+    mutation.mutate(createImport(trimmedUrl, trimmedNotes || undefined));
+  };
+
   // Pendant l'import, on ne ferme pas la modale par mégarde.
   const close = () => {
     if (mutation.isPending) return;
-    clearPendingImport();
+    // Lien partagé abandonné : un import précédent encore en cours reste à reprendre.
+    if (!sharedUrl) clearPendingImport();
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
@@ -285,7 +311,7 @@ export default function ImportScreen() {
             </View>
           ) : (
             <Pressable
-              onPress={() => mutation.mutate(createImport(trimmedUrl, trimmedNotes || undefined))}
+              onPress={startImport}
               disabled={!isValidUrl}
               style={({ pressed }) => [
                 styles.button,

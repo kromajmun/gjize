@@ -30,6 +30,7 @@ Ce fichier documente l'avancement, les décisions techniques et tout ce qui ne s
 | Liste de courses depuis le planning (rayons par règles, quantités fusionnées, portions par repas, cases cochées) | ✅ V2.6 — route `courses`, table `shopping_items` |
 | Liste de courses : glisser un article vers un autre rayon (mémorisé pour l'ingrédient), rayons repliés une fois cochés, ajouts dans « Autres », lien Drive Leclerc | ✅ V2.7 — colonnes `ingredients.aisle`, `shopping_items.aisle` |
 | Chat « Clawde » sur la fiche recette (bouton chat robot flottant, questions + modifications proposées par Claude Haiku 5.5, enregistrées en un clic ; lit la transcription d'origine à la demande via l'outil `read_transcript` ; ~0,001 $ / message) | ✅ V2.8 — routes `POST /recipes/:id/chat` et `/apply-changes` |
+| Import depuis le menu Partager (site installé : Android via `share_target`, iPhone via un Raccourci) | 🔧 Code prêt, à tester sur téléphone |
 | Test sur Instagram | ⏳ |
 
 ---
@@ -179,6 +180,16 @@ Toutes les recettes ont `user_id = null`. Quand on ajoutera l'auth (Supabase mag
 - Choix de Railway plutôt que Vercel/Netlify pour garder l'écosystème homogène (1 plateforme = 1 dashboard).
 - Service séparé du backend, root directory = `app/`, build via `expo export --platform web`, serve avec le package `serve` en mode SPA (`-s`).
 - Configuration via `app/nixpacks.toml` pour reproductibilité.
+
+### Import depuis le menu Partager (site installé)
+- `/import?url=…` (ou `text=` / `title=`) pré-remplit l'écran d'import avec le premier lien trouvé. L'import ne part **pas** tout seul : on peut ajouter des notes, et un lien ouvert par erreur ne coûte rien.
+- **Android** : `share_target` dans `app/public/manifest.json`. Gjizë apparaît dans Partager une fois le site installé depuis Chrome. Après une modification du manifest, Android peut tarder à la prendre en compte : désinstaller puis réinstaller le site.
+- **iPhone** : Safari ne gère pas `share_target`. À la place, un raccourci dans l'app Raccourcis :
+  1. Nouveau raccourci « Importer dans Gjizë », option « Afficher dans la feuille de partage », types acceptés : URL et texte.
+  2. Action « Obtenir les URL de l'entrée » (entrée du raccourci).
+  3. Action « Encoder l'URL » (mode Encoder) sur ce résultat : sans elle, un lien qui contient `&` serait coupé.
+  4. Action « Ouvrir les URL » : `https://gjize-web-production.up.railway.app/import?url=` suivi du texte encodé.
+  - L'import s'ouvre dans Safari, pas dans l'icône de l'écran d'accueil. Les recettes sont sur le serveur, donc visibles des deux côtés.
 
 ### Responsivité desktop
 - `maxWidth: 720` (640 sur l'import) + `alignSelf: 'center'` sur les conteneurs principaux des 3 écrans.
